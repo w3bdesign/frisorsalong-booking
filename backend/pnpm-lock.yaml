@@ -262,7 +262,7 @@ importers:
         specifier: ^30.0.0
         version: 30.0.0
       '@types/node':
-        specifier: ^26.6.10
+        specifier: ^26.6.11
         version: 26.6.11
       '@types/passport-jwt':
         specifier: ^4.0.2
