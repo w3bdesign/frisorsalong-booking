@@ -42,29 +42,28 @@ async function createCustomers(
   userRepository: Repository<User>,
   count: number,
 ): Promise<User[]> {
-  const customers: User[] = [];
+  const hashedPassword = await bcrypt.hash('password123', 10);
+
+  const customerData: Partial<User>[] = [];
   for (let i = 0; i < count; i++) {
     const firstName = faker.person.firstName();
     const lastName = faker.person.lastName();
-
-    try {
-      const hashedPassword = await bcrypt.hash('password123', 10);
-      const customer: User = await userRepository.save({
-        firstName,
-        lastName,
-        email: faker.internet.email({ firstName, lastName }),
-        password: hashedPassword,
-        role: UserRole.CUSTOMER,
-        phoneNumber: '+47' + faker.string.numeric(8),
-      }) as User;
-      customers.push(customer);
-    } catch (error) {
-      const err = new Error(`Failed to create customer ${i + 1}`);
-      console.error(`Error creating customer ${i + 1}:`, error);
-      throw err;
-    }
+    customerData.push({
+      firstName,
+      lastName,
+      email: faker.internet.email({ firstName, lastName }),
+      password: hashedPassword,
+      role: UserRole.CUSTOMER,
+      phoneNumber: '+47' + faker.string.numeric(8),
+    });
   }
-  return customers;
+
+  try {
+    return await userRepository.save(customerData) as User[];
+  } catch (error) {
+    console.error('Error creating sample customers:', error);
+    throw new Error('Failed to create sample customers');
+  }
 }
 
 function buildBooking(

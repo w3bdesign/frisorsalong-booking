@@ -59,6 +59,29 @@ async function markBookingCompleted(
   await bookingRepository.save(booking);
 }
 
+async function processBooking(
+  booking: Booking,
+  orderRepository: Repository<Order>,
+  bookingRepository: Repository<Booking>,
+): Promise<Order | null> {
+  try {
+    const savedOrder = await saveOrder(booking, orderRepository);
+
+    // Update booking status — failure here doesn't invalidate the order
+    try {
+      await markBookingCompleted(booking, bookingRepository);
+    } catch (statusError: unknown) {
+      console.error(`Failed to update status for booking ${booking.id}:`, getErrorMessage(statusError));
+    }
+
+    console.log(`Created order ${savedOrder.id} for booking ${booking.id}`);
+    return savedOrder;
+  } catch (error: unknown) {
+    console.error(`Error processing booking ${booking.id}:`, getErrorMessage(error));
+    return null;
+  }
+}
+
 export const createSampleOrders = async (dataSource: DataSource): Promise<void> => {
   const bookingRepository: Repository<Booking> = dataSource.getRepository(Booking);
   const orderRepository: Repository<Order> = dataSource.getRepository(Order);
@@ -73,30 +96,18 @@ export const createSampleOrders = async (dataSource: DataSource): Promise<void> 
     const selectedBookings = confirmedBookings.slice(0, numberOfOrders);
     console.log(`Creating ${numberOfOrders} orders...`);
 
-    const createdOrders: Order[] = [];
-    for (const booking of selectedBookings) {
+    const validBookings = selectedBookings.filter(booking => {
       if (!booking.id || !booking.totalPrice) {
         console.error(`Invalid booking data: ${JSON.stringify(booking)}`);
-        continue;
+        return false;
       }
+      return true;
+    });
 
-      try {
-        const savedOrder = await saveOrder(booking, orderRepository);
-        createdOrders.push(savedOrder);
-
-        // Update booking status — failure here doesn't invalidate the order
-        try {
-          await markBookingCompleted(booking, bookingRepository);
-        } catch (statusError: unknown) {
-          console.error(`Failed to update status for booking ${booking.id}:`, getErrorMessage(statusError));
-        }
-
-        console.log(`Created order ${savedOrder.id} for booking ${booking.id}`);
-      } catch (error: unknown) {
-        console.error(`Error processing booking ${booking.id}:`, getErrorMessage(error));
-        continue;
-      }
-    }
+    const results = await Promise.all(
+      validBookings.map(booking => processBooking(booking, orderRepository, bookingRepository)),
+    );
+    const createdOrders: Order[] = results.filter((order): order is Order => order !== null);
 
     if (createdOrders.length === 0) {
       throw new Error('No orders were created successfully');

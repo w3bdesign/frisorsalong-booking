@@ -4,7 +4,9 @@
 FROM node:26 AS backend-builder
 WORKDIR /app/backend
 COPY backend/package.json backend/pnpm-lock.yaml ./
-RUN npm install -g pnpm@11 && pnpm install
+RUN npm install -g --ignore-scripts pnpm@12.24.0 \
+    && pnpm install --frozen-lockfile --ignore-scripts \
+    && pnpm rebuild bcrypt
 COPY backend .
 RUN pnpm build
 
@@ -12,7 +14,8 @@ RUN pnpm build
 FROM node:26 AS frontend-builder
 WORKDIR /app/frontend
 COPY frontend/admin/package.json frontend/admin/pnpm-lock.yaml ./
-RUN npm install -g pnpm@11 && pnpm install
+RUN npm install -g --ignore-scripts pnpm@12.24.0 \
+    && pnpm install --frozen-lockfile --ignore-scripts
 COPY frontend/admin .
 RUN pnpm build
 
@@ -31,7 +34,7 @@ COPY --from=frontend-builder /app/frontend/node_modules ./frontend/node_modules
 COPY --from=frontend-builder /app/frontend/package.json ./frontend/package.json
 
 # Install serve to serve the frontend
-RUN npm install -g serve
+RUN npm install -g --ignore-scripts serve@14.2.8
 
 # Set environment variables
 ENV NODE_ENV=production
