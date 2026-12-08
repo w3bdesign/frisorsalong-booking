@@ -219,7 +219,7 @@ describe("createSampleBookings", () => {
 
     await expect(
       createSampleBookings(mockDataSource as DataSource)
-    ).rejects.toThrow("Failed to create customer 1");
+    ).rejects.toThrow("Failed to create sample customers");
   });
 
   it("should throw error when service/customer selection fails", async () => {
