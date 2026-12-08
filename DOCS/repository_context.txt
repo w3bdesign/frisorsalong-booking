@@ -5830,459 +5830,6 @@ export const createInitialData = async (dataSource: DataSource): Promise<void> =
 };
 ````
 
-## File: backend/src/database/seeds/create-sample-bookings.seed.spec.ts
-````typescript
-import { DataSource, Repository, EntityTarget } from "typeorm";
-import { User } from "../../users/entities/user.entity";
-import { Employee } from "../../employees/entities/employee.entity";
-import { Service } from "../../services/entities/service.entity";
-import { Booking, BookingStatus } from "../../bookings/entities/booking.entity";
-import { createSampleBookings } from "./create-sample-bookings.seed";
-import * as bcrypt from "bcrypt";
-import { faker } from "@faker-js/faker";
-jest.mock("bcrypt");
-jest.mock("@faker-js/faker", () => ({
-  faker: {
-    person: {
-      firstName: jest.fn().mockReturnValue("John"),
-      lastName: jest.fn().mockReturnValue("Doe"),
-    },
-    internet: {
-      email: jest.fn().mockReturnValue("john.doe@example.com"),
-    },
-    string: {
-      numeric: jest.fn().mockReturnValue("12345678"),
-    },
-    helpers: {
-      arrayElement: jest.fn(),
-      maybe: jest.fn(),
-    },
-    date: {
-      between: jest.fn(),
-    },
-    lorem: {
-      sentence: jest.fn().mockReturnValue("Sample note"),
-    },
-  },
-}));
-type SupportedEntity = User | Employee | Service | Booking;
-interface RepositoryMapping {
-  User: Repository<User>;
-  Employee: Repository<Employee>;
-  Service: Repository<Service>;
-  Booking: Repository<Booking>;
-}
-interface MockCall<T> {
-  calls: [T][];
-}
-describe("createSampleBookings", () => {
-  let mockDataSource: Partial<DataSource>;
-  let mockUserRepository: Partial<Repository<User>>;
-  let mockEmployeeRepository: Partial<Repository<Employee>>;
-  let mockServiceRepository: Partial<Repository<Service>>;
-  let mockBookingRepository: Partial<Repository<Booking>>;
-  const originalEnv = process.env;
-  const originalRandom = Math.random;
-  beforeEach(() => {
-    mockUserRepository = {
-      save: jest
-        .fn()
-        .mockImplementation(
-          (data: Partial<User>): Promise<User> =>
-            Promise.resolve({ id: "user-1", ...data } as User)
-        ),
-    };
-    mockEmployeeRepository = {
-      findOne: jest.fn().mockResolvedValue(null),
-    };
-    mockServiceRepository = {
-      find: jest.fn().mockResolvedValue([]),
-    };
-    mockBookingRepository = {
-      save: jest
-        .fn()
-        .mockImplementation(
-          (
-            bookings: Partial<Booking> | Partial<Booking>[]
-          ): Promise<Booking | Booking[]> =>
-            Promise.resolve(
-              Array.isArray(bookings)
-                ? bookings.map(
-                    (b, i) => ({ id: `booking-${i}`, ...b }) as Booking
-                  )
-                : ({ id: "booking-1", ...bookings } as Booking)
-            )
-        ),
-    };
-    const repositories: RepositoryMapping = {
-      User: mockUserRepository as Repository<User>,
-      Employee: mockEmployeeRepository as Repository<Employee>,
-      Service: mockServiceRepository as Repository<Service>,
-      Booking: mockBookingRepository as Repository<Booking>,
-    };
-    const mockGetRepository = <T extends SupportedEntity>(
-      entity: EntityTarget<T>
-    ): Repository<T> => {
-      const entityName = typeof entity === "function" ? entity.name : "Unknown";
-      const repository = repositories[entityName as keyof RepositoryMapping];
-      if (!repository) {
-        throw new Error(`Repository not mocked for entity: ${entityName}`);
-      }
-      return repository as Repository<T>;
-    };
-    mockDataSource = {
-      getRepository: jest.fn().mockImplementation(mockGetRepository),
-    };
-    (bcrypt.hash as jest.Mock).mockResolvedValue("hashed-password");
-    process.env = {
-      ...originalEnv,
-      EMPLOYEE_EMAIL: "employee@example.com",
-    };
-    jest.spyOn(console, "log").mockImplementation(() => {});
-    jest.spyOn(console, "error").mockImplementation(() => {});
-    jest.clearAllMocks();
-  });
-  afterEach(() => {
-    process.env = originalEnv;
-    Math.random = originalRandom;
-    jest.clearAllMocks();
-  });
-  it("should create sample customers and bookings when employee and services exist", async () => {
-    const mockEmployee = {
-      id: "employee-1",
-      user: { email: "employee@example.com" },
-    };
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
-      mockEmployee
-    );
-    const mockServices = [
-      { id: "service-1", name: "Haircut", duration: 30, price: 30 },
-      { id: "service-2", name: "Styling", duration: 45, price: 40 },
-    ];
-    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
-    const mockArrayElement = faker.helpers.arrayElement as jest.Mock;
-    mockArrayElement
-      .mockReturnValueOnce(mockServices[0])
-      .mockReturnValue({ id: "customer-1" });
-    const mockDate = new Date("2024-01-01T10:00:00Z");
-    (faker.date.between as jest.Mock).mockReturnValue(mockDate);
-    (faker.helpers.maybe as jest.Mock).mockImplementation(
-      (callback: () => string) => callback()
-    );
-    await createSampleBookings(mockDataSource as DataSource);
-    const saveBookingMock = mockBookingRepository.save as jest.Mock;
-    const mockCalls = saveBookingMock.mock as MockCall<Booking[]>;
-    if (!mockCalls.calls.length) {
-      throw new Error("Expected at least one booking save call");
-    }
-    const savedBookings = mockCalls.calls[0][0];
-    if (!Array.isArray(savedBookings)) {
-      throw new Error("Expected an array of bookings");
-    }
-    expect(savedBookings).toHaveLength(20);
-    expect(savedBookings[0]).toEqual(
-      expect.objectContaining({
-        employee: mockEmployee,
-        service: mockServices[0],
-        startTime: mockDate,
-        endTime: expect.any(Date) as Date,
-        notes: "Sample note",
-      })
-    );
-    expect(console.log).toHaveBeenCalledWith(
-      "Sample bookings created successfully"
-    );
-  });
-  it("should throw error when employee is not found", async () => {
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(null);
-    await expect(
-      createSampleBookings(mockDataSource as DataSource)
-    ).rejects.toThrow(
-      "Employee not found. Please run initial data seed first."
-    );
-    expect(mockBookingRepository.save).not.toHaveBeenCalled();
-  });
-  it("should throw error when customer creation fails", async () => {
-    const mockEmployee = {
-      id: "employee-1",
-      user: { email: "employee@example.com" },
-    };
-    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
-      mockEmployee
-    );
-    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
-    (mockUserRepository.save as jest.Mock).mockRejectedValueOnce(
-      new Error("Database error")
-    );
-    await expect(
-      createSampleBookings(mockDataSource as DataSource)
-    ).rejects.toThrow("Failed to create customer 1");
-  });
-  it("should throw error when service/customer selection fails", async () => {
-    const mockEmployee = {
-      id: "employee-1",
-      user: { email: "employee@example.com" },
-    };
-    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
-      mockEmployee
-    );
-    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
-    (faker.helpers.arrayElement as jest.Mock).mockReturnValue(null);
-    await expect(
-      createSampleBookings(mockDataSource as DataSource)
-    ).rejects.toThrow("Failed to select service or customer for booking 1");
-  });
-  it("should throw error when saving bookings fails", async () => {
-    const mockEmployee = {
-      id: "employee-1",
-      user: { email: "employee@example.com" },
-    };
-    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
-    const mockCustomer = { id: "customer-1" };
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
-      mockEmployee
-    );
-    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
-    (faker.helpers.arrayElement as jest.Mock)
-      .mockReturnValueOnce(mockServices[0]) // First call for service
-      .mockReturnValue(mockCustomer); // Subsequent calls for customer
-    (mockBookingRepository.save as jest.Mock).mockResolvedValue(null);
-    await expect(
-      createSampleBookings(mockDataSource as DataSource)
-    ).rejects.toThrow(
-      "Failed to save bookings - no bookings returned from save operation"
-    );
-  });
-  it("should throw error when status weight determination fails", async () => {
-    const mockEmployee = {
-      id: "employee-1",
-      user: { email: "employee@example.com" },
-    };
-    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
-    const mockCustomer = { id: "customer-1" };
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
-      mockEmployee
-    );
-    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
-    (faker.helpers.arrayElement as jest.Mock)
-      .mockReturnValueOnce(mockServices[0]) // First call for service
-      .mockReturnValue(mockCustomer); // Subsequent calls for customer
-    // Set Math.random to return a value greater than all weights
-    Math.random = jest.fn().mockReturnValue(2.0);
-    await expect(
-      createSampleBookings(mockDataSource as DataSource)
-    ).rejects.toThrow("Failed to determine status for booking 1");
-  });
-  it("should create bookings with cancelled status and cancellation details", async () => {
-    const mockEmployee = {
-      id: "employee-1",
-      user: { email: "employee@example.com" },
-    };
-    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
-      mockEmployee
-    );
-    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
-    const mockArrayElement = faker.helpers.arrayElement as jest.Mock;
-    mockArrayElement
-      .mockReturnValueOnce(mockServices[0])
-      .mockReturnValue({ id: "customer-1" });
-    Math.random = jest.fn().mockReturnValue(0.95);
-    const mockStartDate = new Date("2024-01-01T10:00:00Z");
-    const mockCancelDate = new Date("2024-01-01T09:00:00Z");
-    const mockDateBetween = faker.date.between as jest.Mock;
-    mockDateBetween
-      .mockReturnValueOnce(mockStartDate)
-      .mockReturnValue(mockCancelDate);
-    await createSampleBookings(mockDataSource as DataSource);
-    const saveBookingMock = mockBookingRepository.save as jest.Mock;
-    const mockCalls = saveBookingMock.mock as MockCall<Booking[]>;
-    if (!mockCalls.calls.length) {
-      throw new Error("Expected at least one booking save call");
-    }
-    const savedBookings = mockCalls.calls[0][0];
-    if (!Array.isArray(savedBookings)) {
-      throw new Error("Expected an array of bookings");
-    }
-    const cancelledBooking = savedBookings.find(
-      (b) => b.status === BookingStatus.CANCELLED
-    );
-    expect(cancelledBooking).toBeDefined();
-    if (cancelledBooking) {
-      expect(cancelledBooking).toEqual(
-        expect.objectContaining({
-          status: BookingStatus.CANCELLED,
-          cancelledAt: mockCancelDate,
-          cancellationReason: "Sample note",
-        })
-      );
-    }
-  });
-});
-````
-
-## File: backend/src/database/seeds/create-sample-bookings.seed.ts
-````typescript
-import { DataSource, Repository } from "typeorm";
-import { User, UserRole } from "../../users/entities/user.entity";
-import { Employee } from "../../employees/entities/employee.entity";
-import { Service } from "../../services/entities/service.entity";
-import { Booking, BookingStatus } from "../../bookings/entities/booking.entity";
-import * as bcrypt from "bcrypt";
-import { faker } from '@faker-js/faker';
-interface StatusDistribution {
-  total: number;
-  confirmed: number;
-  pending: number;
-  cancelled: number;
-}
-interface StatusWeight {
-  status: BookingStatus;
-  weight: number;
-}
-const STATUS_WEIGHTS: StatusWeight[] = [
-  { status: BookingStatus.CONFIRMED, weight: 0.7 },
-  { status: BookingStatus.PENDING, weight: 0.2 },
-  { status: BookingStatus.CANCELLED, weight: 0.1 },
-];
-function pickWeightedStatus(weights: StatusWeight[], bookingIndex: number): BookingStatus {
-  const randomWeight = Math.random();
-  let cumulativeWeight = 0;
-  const selected = weights.find(sw => {
-    cumulativeWeight += sw.weight;
-    return randomWeight <= cumulativeWeight;
-  });
-  if (!selected) {
-    throw new Error(`Failed to determine status for booking ${bookingIndex + 1}`);
-  }
-  return selected.status;
-}
-async function createCustomers(
-  userRepository: Repository<User>,
-  count: number,
-): Promise<User[]> {
-  const customers: User[] = [];
-  for (let i = 0; i < count; i++) {
-    const firstName = faker.person.firstName();
-    const lastName = faker.person.lastName();
-    try {
-      const hashedPassword = await bcrypt.hash('password123', 10);
-      const customer: User = await userRepository.save({
-        firstName,
-        lastName,
-        email: faker.internet.email({ firstName, lastName }),
-        password: hashedPassword,
-        role: UserRole.CUSTOMER,
-        phoneNumber: '+47' + faker.string.numeric(8),
-      }) as User;
-      customers.push(customer);
-    } catch (error) {
-      const err = new Error(`Failed to create customer ${i + 1}`);
-      console.error(`Error creating customer ${i + 1}:`, error);
-      throw err;
-    }
-  }
-  return customers;
-}
-function buildBooking(
-  customer: User,
-  employee: Employee,
-  service: Service,
-  now: Date,
-  bookingIndex: number,
-): Partial<Booking> {
-  const status = pickWeightedStatus(STATUS_WEIGHTS, bookingIndex);
-  const startTime = faker.date.between({
-    from: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000),
-    to: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
-  });
-  const duration: number = typeof service.duration === 'number' ? service.duration : 60;
-  const endTime = new Date(startTime.getTime() + Number(duration) * 60 * 1000);
-  const booking: Partial<Booking> = {
-    customer,
-    employee,
-    service,
-    startTime,
-    endTime,
-    status,
-    notes: faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.7 }) ?? undefined,
-    totalPrice: service.price,
-    reminderSent: startTime < now,
-  };
-  if (status === BookingStatus.CANCELLED) {
-    addCancellationDetails(booking, startTime as Date, now);
-  }
-  return booking;
-}
-function addCancellationDetails(
-  booking: Partial<Booking>,
-  startTime: Date,
-  now: Date,
-): void {
-  const [fromDate, toDate] = startTime < now
-    ? [startTime, now]
-    : [now, startTime];
-  booking.cancelledAt = faker.date.between({ from: fromDate, to: toDate });
-  booking.cancellationReason = faker.lorem.sentence();
-}
-function computeStatusDistribution(bookings: Booking[]): StatusDistribution {
-  return {
-    total: bookings.length,
-    confirmed: bookings.filter(b => b.status === BookingStatus.CONFIRMED).length,
-    pending: bookings.filter(b => b.status === BookingStatus.PENDING).length,
-    cancelled: bookings.filter(b => b.status === BookingStatus.CANCELLED).length,
-  };
-}
-export const createSampleBookings = async (dataSource: DataSource): Promise<StatusDistribution> => {
-  const userRepository: Repository<User> = dataSource.getRepository(User);
-  const employeeRepository: Repository<Employee> = dataSource.getRepository(Employee);
-  const serviceRepository: Repository<Service> = dataSource.getRepository(Service);
-  const bookingRepository: Repository<Booking> = dataSource.getRepository(Booking);
-  try {
-    console.log('Starting to create sample bookings...');
-    const employee = await employeeRepository.findOne({
-      relations: ['user'],
-      where: { user: { email: process.env.EMPLOYEE_EMAIL } },
-    });
-    if (!employee) {
-      throw new Error("Employee not found. Please run initial data seed first.");
-    }
-    const services: Service[] = await serviceRepository.find();
-    if (!services || services.length === 0) {
-      throw new Error("No services found. Please run initial data seed first.");
-    }
-    console.log('Creating sample customers...');
-    const customers: User[] = await createCustomers(userRepository, 10);
-    console.log(`Created ${customers.length} sample customers`);
-    const now = new Date();
-    console.log('Creating sample bookings...');
-    const bookings: Partial<Booking>[] = [];
-    for (let i = 0; i < 20; i++) {
-      const service = faker.helpers.arrayElement(services) as Service | null;
-      const customer = faker.helpers.arrayElement(customers) as User | null;
-      if (!service || !customer) {
-        throw new Error(`Failed to select service or customer for booking ${i + 1}`);
-      }
-      bookings.push(buildBooking(customer, employee as Employee, service, now, i));
-    }
-    console.log('Saving bookings to database...');
-    const savedBookings: Booking[] = await bookingRepository.save(bookings);
-    if (!savedBookings || !Array.isArray(savedBookings)) {
-      throw new Error('Failed to save bookings - no bookings returned from save operation');
-    }
-    const statusDistribution = computeStatusDistribution(savedBookings);
-    console.log("Sample bookings created successfully");
-    console.log("Status distribution:", statusDistribution);
-    return statusDistribution;
-  } catch (error) {
-    console.error("Error creating sample bookings:", error);
-    throw error;
-  }
-};
-````
-
 ## File: backend/src/database/seeds/create-sample-orders.seed.spec.ts
 ````typescript
 import { DataSource, Repository } from 'typeorm';
@@ -6454,101 +6001,6 @@ describe('createSampleOrders', () => {
     expect(mockOrderRepository.create).toHaveBeenCalledTimes(20);
   });
 });
-````
-
-## File: backend/src/database/seeds/create-sample-orders.seed.ts
-````typescript
-import { DataSource, Repository } from "typeorm";
-import { Order } from "../../orders/entities/order.entity";
-import { Booking, BookingStatus } from "../../bookings/entities/booking.entity";
-/** Safely extract an error message from an unknown caught value */
-function getErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (typeof error === 'string') {
-    return error;
-  }
-  return 'Unknown error';
-}
-async function fetchConfirmedBookings(
-  bookingRepository: Repository<Booking>,
-): Promise<Booking[]> {
-  const confirmedBookings = await bookingRepository.find({
-    where: { status: BookingStatus.CONFIRMED },
-    relations: ["customer", "employee", "service"],
-  }) as Booking[] | null;
-  if (!confirmedBookings || !Array.isArray(confirmedBookings)) {
-    throw new Error('Failed to fetch confirmed bookings');
-  }
-  return confirmedBookings;
-}
-async function saveOrder(
-  booking: Booking,
-  orderRepository: Repository<Order>,
-): Promise<Order> {
-  const order = orderRepository.create({
-    booking: booking,
-    completedAt: new Date(),
-    totalAmount: booking.totalPrice,
-    notes: `Order created for booking ${booking.id}`,
-  });
-  if (!order) {
-    throw new Error(`Failed to create order for booking ${booking.id}`);
-  }
-  const savedOrder: Order = await orderRepository.save(order);
-  if (!savedOrder) {
-    throw new Error(`Failed to save order for booking ${booking.id}`);
-  }
-  return savedOrder;
-}
-async function markBookingCompleted(
-  booking: Booking,
-  bookingRepository: Repository<Booking>,
-): Promise<void> {
-  booking.status = BookingStatus.COMPLETED;
-  await bookingRepository.save(booking);
-}
-export const createSampleOrders = async (dataSource: DataSource): Promise<void> => {
-  const bookingRepository: Repository<Booking> = dataSource.getRepository(Booking);
-  const orderRepository: Repository<Order> = dataSource.getRepository(Order);
-  try {
-    console.log('Starting to create sample orders...');
-    const confirmedBookings = await fetchConfirmedBookings(bookingRepository);
-    console.log(`Found ${confirmedBookings.length} confirmed bookings`);
-    const numberOfOrders = Math.min(20, confirmedBookings.length);
-    const selectedBookings = confirmedBookings.slice(0, numberOfOrders);
-    console.log(`Creating ${numberOfOrders} orders...`);
-    const createdOrders: Order[] = [];
-    for (const booking of selectedBookings) {
-      if (!booking.id || !booking.totalPrice) {
-        console.error(`Invalid booking data: ${JSON.stringify(booking)}`);
-        continue;
-      }
-      try {
-        const savedOrder = await saveOrder(booking, orderRepository);
-        createdOrders.push(savedOrder);
-        // Update booking status — failure here doesn't invalidate the order
-        try {
-          await markBookingCompleted(booking, bookingRepository);
-        } catch (statusError: unknown) {
-          console.error(`Failed to update status for booking ${booking.id}:`, getErrorMessage(statusError));
-        }
-        console.log(`Created order ${savedOrder.id} for booking ${booking.id}`);
-      } catch (error: unknown) {
-        console.error(`Error processing booking ${booking.id}:`, getErrorMessage(error));
-        continue;
-      }
-    }
-    if (createdOrders.length === 0) {
-      throw new Error('No orders were created successfully');
-    }
-    console.log(`Successfully created ${createdOrders.length} sample orders`);
-  } catch (error: unknown) {
-    console.error("Error creating sample orders:", getErrorMessage(error));
-    throw error;
-  }
-};
 ````
 
 ## File: backend/src/database/seeds/create-services.seed.spec.ts
@@ -8738,101 +8190,6 @@ export class OrdersController {
     return this.ordersService.findOneByEmployee(id, user.id);
   }
 }
-````
-
-## File: backend/src/orders/orders.module.spec.ts
-````typescript
-import { Test, TestingModule } from '@nestjs/testing';
-import { OrdersModule } from './orders.module';
-import { OrdersService } from './orders.service';
-import { Order } from './entities/order.entity';
-import { DynamicModule, Type } from '@nestjs/common';
-import { Repository } from 'typeorm';
-interface MockOrdersService {
-  findAll: jest.Mock;
-  findOne: jest.Mock;
-  createFromBooking: jest.Mock;
-}
-// Mock OrdersService
-const mockOrdersService: MockOrdersService = {
-  findAll: jest.fn(),
-  findOne: jest.fn(),
-  createFromBooking: jest.fn(),
-};
-// Mock repository
-const mockRepository: Partial<Repository<Order>> = {
-  find: jest.fn(),
-  findOne: jest.fn(),
-  save: jest.fn(),
-  create: jest.fn(),
-};
-// Mock EmployeesModule
-jest.mock('../employees/employees.module', () => ({
-  EmployeesModule: class MockEmployeesModule {
-    static readonly moduleName = 'EmployeesModule';
-    readonly _brand = 'EmployeesModule';
-  },
-}));
-// Mock SharedModule
-jest.mock('../shared/shared.module', () => ({
-  SharedModule: class MockSharedModule {
-    static readonly moduleName = 'SharedModule';
-    readonly _brand = 'SharedModule';
-  },
-}));
-describe('OrdersModule', () => {
-  let moduleRef: TestingModule;
-  beforeEach(async () => {
-    moduleRef = await Test.createTestingModule({
-      imports: [
-        {
-          module: class MockTypeOrmModule {
-            static readonly moduleName = 'TypeOrmModule';
-            readonly _brand = 'TypeOrmModule';
-          },
-          providers: [
-            {
-              provide: 'OrderRepository',
-              useValue: mockRepository,
-            },
-          ],
-        },
-      ],
-      providers: [
-        {
-          provide: OrdersService,
-          useValue: mockOrdersService,
-        },
-      ],
-    }).compile();
-  });
-  it('should be defined', () => {
-    expect(moduleRef).toBeDefined();
-  });
-  it('should have correct module metadata', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const imports: (Type<unknown> | DynamicModule)[] = Reflect.getMetadata('imports', OrdersModule);
-    // Should have 3 imports: SharedModule, EmployeesModule, AuthModule
-    expect(imports.length).toBe(3);
-    // Get all module names
-    const moduleNames = imports
-      .map((item): string | null => {
-        if (typeof item === "function") {
-          return (item as { name: string }).name;
-        }
-        return null;
-      })
-      .filter((name): name is string => Boolean(name));
-    // AuthModule is not mocked, so its name remains
-    expect(moduleNames).toContain('AuthModule');
-    // Verify we have 3 module imports total
-    expect(moduleNames.length).toBe(3);
-  });
-  it('should export OrdersService', () => {
-    const exports = Reflect.getMetadata('exports', OrdersModule) as unknown[];
-    expect(exports).toContain(OrdersService);
-  });
-});
 ````
 
 ## File: backend/src/orders/orders.module.ts
@@ -22828,6 +22185,679 @@ jobs:
           fail_ci_if_error: true
 ````
 
+## File: backend/src/database/seeds/create-sample-bookings.seed.spec.ts
+````typescript
+import { DataSource, Repository, EntityTarget } from "typeorm";
+import { User } from "../../users/entities/user.entity";
+import { Employee } from "../../employees/entities/employee.entity";
+import { Service } from "../../services/entities/service.entity";
+import { Booking, BookingStatus } from "../../bookings/entities/booking.entity";
+import { createSampleBookings } from "./create-sample-bookings.seed";
+import * as bcrypt from "bcrypt";
+import { faker } from "@faker-js/faker";
+jest.mock("bcrypt");
+jest.mock("@faker-js/faker", () => ({
+  faker: {
+    person: {
+      firstName: jest.fn().mockReturnValue("John"),
+      lastName: jest.fn().mockReturnValue("Doe"),
+    },
+    internet: {
+      email: jest.fn().mockReturnValue("john.doe@example.com"),
+    },
+    string: {
+      numeric: jest.fn().mockReturnValue("12345678"),
+    },
+    helpers: {
+      arrayElement: jest.fn(),
+      maybe: jest.fn(),
+    },
+    date: {
+      between: jest.fn(),
+    },
+    lorem: {
+      sentence: jest.fn().mockReturnValue("Sample note"),
+    },
+  },
+}));
+type SupportedEntity = User | Employee | Service | Booking;
+interface RepositoryMapping {
+  User: Repository<User>;
+  Employee: Repository<Employee>;
+  Service: Repository<Service>;
+  Booking: Repository<Booking>;
+}
+interface MockCall<T> {
+  calls: [T][];
+}
+describe("createSampleBookings", () => {
+  let mockDataSource: Partial<DataSource>;
+  let mockUserRepository: Partial<Repository<User>>;
+  let mockEmployeeRepository: Partial<Repository<Employee>>;
+  let mockServiceRepository: Partial<Repository<Service>>;
+  let mockBookingRepository: Partial<Repository<Booking>>;
+  const originalEnv = process.env;
+  const originalRandom = Math.random;
+  beforeEach(() => {
+    mockUserRepository = {
+      save: jest
+        .fn()
+        .mockImplementation(
+          (data: Partial<User>): Promise<User> =>
+            Promise.resolve({ id: "user-1", ...data } as User)
+        ),
+    };
+    mockEmployeeRepository = {
+      findOne: jest.fn().mockResolvedValue(null),
+    };
+    mockServiceRepository = {
+      find: jest.fn().mockResolvedValue([]),
+    };
+    mockBookingRepository = {
+      save: jest
+        .fn()
+        .mockImplementation(
+          (
+            bookings: Partial<Booking> | Partial<Booking>[]
+          ): Promise<Booking | Booking[]> =>
+            Promise.resolve(
+              Array.isArray(bookings)
+                ? bookings.map(
+                    (b, i) => ({ id: `booking-${i}`, ...b }) as Booking
+                  )
+                : ({ id: "booking-1", ...bookings } as Booking)
+            )
+        ),
+    };
+    const repositories: RepositoryMapping = {
+      User: mockUserRepository as Repository<User>,
+      Employee: mockEmployeeRepository as Repository<Employee>,
+      Service: mockServiceRepository as Repository<Service>,
+      Booking: mockBookingRepository as Repository<Booking>,
+    };
+    const mockGetRepository = <T extends SupportedEntity>(
+      entity: EntityTarget<T>
+    ): Repository<T> => {
+      const entityName = typeof entity === "function" ? entity.name : "Unknown";
+      const repository = repositories[entityName as keyof RepositoryMapping];
+      if (!repository) {
+        throw new Error(`Repository not mocked for entity: ${entityName}`);
+      }
+      return repository as Repository<T>;
+    };
+    mockDataSource = {
+      getRepository: jest.fn().mockImplementation(mockGetRepository),
+    };
+    (bcrypt.hash as jest.Mock).mockResolvedValue("hashed-password");
+    process.env = {
+      ...originalEnv,
+      EMPLOYEE_EMAIL: "employee@example.com",
+    };
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    jest.clearAllMocks();
+  });
+  afterEach(() => {
+    process.env = originalEnv;
+    Math.random = originalRandom;
+    jest.clearAllMocks();
+  });
+  it("should create sample customers and bookings when employee and services exist", async () => {
+    const mockEmployee = {
+      id: "employee-1",
+      user: { email: "employee@example.com" },
+    };
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
+      mockEmployee
+    );
+    const mockServices = [
+      { id: "service-1", name: "Haircut", duration: 30, price: 30 },
+      { id: "service-2", name: "Styling", duration: 45, price: 40 },
+    ];
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
+    const mockArrayElement = faker.helpers.arrayElement as jest.Mock;
+    mockArrayElement
+      .mockReturnValueOnce(mockServices[0])
+      .mockReturnValue({ id: "customer-1" });
+    const mockDate = new Date("2024-01-01T10:00:00Z");
+    (faker.date.between as jest.Mock).mockReturnValue(mockDate);
+    (faker.helpers.maybe as jest.Mock).mockImplementation(
+      (callback: () => string) => callback()
+    );
+    await createSampleBookings(mockDataSource as DataSource);
+    const saveBookingMock = mockBookingRepository.save as jest.Mock;
+    const mockCalls = saveBookingMock.mock as MockCall<Booking[]>;
+    if (!mockCalls.calls.length) {
+      throw new Error("Expected at least one booking save call");
+    }
+    const savedBookings = mockCalls.calls[0][0];
+    if (!Array.isArray(savedBookings)) {
+      throw new Error("Expected an array of bookings");
+    }
+    expect(savedBookings).toHaveLength(20);
+    expect(savedBookings[0]).toEqual(
+      expect.objectContaining({
+        employee: mockEmployee,
+        service: mockServices[0],
+        startTime: mockDate,
+        endTime: expect.any(Date) as Date,
+        notes: "Sample note",
+      })
+    );
+    expect(console.log).toHaveBeenCalledWith(
+      "Sample bookings created successfully"
+    );
+  });
+  it("should throw error when employee is not found", async () => {
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(null);
+    await expect(
+      createSampleBookings(mockDataSource as DataSource)
+    ).rejects.toThrow(
+      "Employee not found. Please run initial data seed first."
+    );
+    expect(mockBookingRepository.save).not.toHaveBeenCalled();
+  });
+  it("should throw error when customer creation fails", async () => {
+    const mockEmployee = {
+      id: "employee-1",
+      user: { email: "employee@example.com" },
+    };
+    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
+      mockEmployee
+    );
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
+    (mockUserRepository.save as jest.Mock).mockRejectedValueOnce(
+      new Error("Database error")
+    );
+    await expect(
+      createSampleBookings(mockDataSource as DataSource)
+    ).rejects.toThrow("Failed to create sample customers");
+  });
+  it("should throw error when service/customer selection fails", async () => {
+    const mockEmployee = {
+      id: "employee-1",
+      user: { email: "employee@example.com" },
+    };
+    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
+      mockEmployee
+    );
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
+    (faker.helpers.arrayElement as jest.Mock).mockReturnValue(null);
+    await expect(
+      createSampleBookings(mockDataSource as DataSource)
+    ).rejects.toThrow("Failed to select service or customer for booking 1");
+  });
+  it("should throw error when saving bookings fails", async () => {
+    const mockEmployee = {
+      id: "employee-1",
+      user: { email: "employee@example.com" },
+    };
+    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
+    const mockCustomer = { id: "customer-1" };
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
+      mockEmployee
+    );
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
+    (faker.helpers.arrayElement as jest.Mock)
+      .mockReturnValueOnce(mockServices[0]) // First call for service
+      .mockReturnValue(mockCustomer); // Subsequent calls for customer
+    (mockBookingRepository.save as jest.Mock).mockResolvedValue(null);
+    await expect(
+      createSampleBookings(mockDataSource as DataSource)
+    ).rejects.toThrow(
+      "Failed to save bookings - no bookings returned from save operation"
+    );
+  });
+  it("should throw error when status weight determination fails", async () => {
+    const mockEmployee = {
+      id: "employee-1",
+      user: { email: "employee@example.com" },
+    };
+    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
+    const mockCustomer = { id: "customer-1" };
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
+      mockEmployee
+    );
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
+    (faker.helpers.arrayElement as jest.Mock)
+      .mockReturnValueOnce(mockServices[0]) // First call for service
+      .mockReturnValue(mockCustomer); // Subsequent calls for customer
+    // Set Math.random to return a value greater than all weights
+    Math.random = jest.fn().mockReturnValue(2.0);
+    await expect(
+      createSampleBookings(mockDataSource as DataSource)
+    ).rejects.toThrow("Failed to determine status for booking 1");
+  });
+  it("should create bookings with cancelled status and cancellation details", async () => {
+    const mockEmployee = {
+      id: "employee-1",
+      user: { email: "employee@example.com" },
+    };
+    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
+      mockEmployee
+    );
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
+    const mockArrayElement = faker.helpers.arrayElement as jest.Mock;
+    mockArrayElement
+      .mockReturnValueOnce(mockServices[0])
+      .mockReturnValue({ id: "customer-1" });
+    Math.random = jest.fn().mockReturnValue(0.95);
+    const mockStartDate = new Date("2024-01-01T10:00:00Z");
+    const mockCancelDate = new Date("2024-01-01T09:00:00Z");
+    const mockDateBetween = faker.date.between as jest.Mock;
+    mockDateBetween
+      .mockReturnValueOnce(mockStartDate)
+      .mockReturnValue(mockCancelDate);
+    await createSampleBookings(mockDataSource as DataSource);
+    const saveBookingMock = mockBookingRepository.save as jest.Mock;
+    const mockCalls = saveBookingMock.mock as MockCall<Booking[]>;
+    if (!mockCalls.calls.length) {
+      throw new Error("Expected at least one booking save call");
+    }
+    const savedBookings = mockCalls.calls[0][0];
+    if (!Array.isArray(savedBookings)) {
+      throw new Error("Expected an array of bookings");
+    }
+    const cancelledBooking = savedBookings.find(
+      (b) => b.status === BookingStatus.CANCELLED
+    );
+    expect(cancelledBooking).toBeDefined();
+    if (cancelledBooking) {
+      expect(cancelledBooking).toEqual(
+        expect.objectContaining({
+          status: BookingStatus.CANCELLED,
+          cancelledAt: mockCancelDate,
+          cancellationReason: "Sample note",
+        })
+      );
+    }
+  });
+});
+````
+
+## File: backend/src/database/seeds/create-sample-bookings.seed.ts
+````typescript
+import { DataSource, Repository } from "typeorm";
+import { User, UserRole } from "../../users/entities/user.entity";
+import { Employee } from "../../employees/entities/employee.entity";
+import { Service } from "../../services/entities/service.entity";
+import { Booking, BookingStatus } from "../../bookings/entities/booking.entity";
+import * as bcrypt from "bcrypt";
+import { faker } from '@faker-js/faker';
+interface StatusDistribution {
+  total: number;
+  confirmed: number;
+  pending: number;
+  cancelled: number;
+}
+interface StatusWeight {
+  status: BookingStatus;
+  weight: number;
+}
+const STATUS_WEIGHTS: StatusWeight[] = [
+  { status: BookingStatus.CONFIRMED, weight: 0.7 },
+  { status: BookingStatus.PENDING, weight: 0.2 },
+  { status: BookingStatus.CANCELLED, weight: 0.1 },
+];
+function pickWeightedStatus(weights: StatusWeight[], bookingIndex: number): BookingStatus {
+  const randomWeight = Math.random();
+  let cumulativeWeight = 0;
+  const selected = weights.find(sw => {
+    cumulativeWeight += sw.weight;
+    return randomWeight <= cumulativeWeight;
+  });
+  if (!selected) {
+    throw new Error(`Failed to determine status for booking ${bookingIndex + 1}`);
+  }
+  return selected.status;
+}
+async function createCustomers(
+  userRepository: Repository<User>,
+  count: number,
+): Promise<User[]> {
+  const hashedPassword = await bcrypt.hash('password123', 10);
+  const customerData: Partial<User>[] = [];
+  for (let i = 0; i < count; i++) {
+    const firstName = faker.person.firstName();
+    const lastName = faker.person.lastName();
+    customerData.push({
+      firstName,
+      lastName,
+      email: faker.internet.email({ firstName, lastName }),
+      password: hashedPassword,
+      role: UserRole.CUSTOMER,
+      phoneNumber: '+47' + faker.string.numeric(8),
+    });
+  }
+  try {
+    return await userRepository.save(customerData) as User[];
+  } catch (error) {
+    console.error('Error creating sample customers:', error);
+    throw new Error('Failed to create sample customers');
+  }
+}
+function buildBooking(
+  customer: User,
+  employee: Employee,
+  service: Service,
+  now: Date,
+  bookingIndex: number,
+): Partial<Booking> {
+  const status = pickWeightedStatus(STATUS_WEIGHTS, bookingIndex);
+  const startTime = faker.date.between({
+    from: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000),
+    to: new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000),
+  });
+  const duration: number = typeof service.duration === 'number' ? service.duration : 60;
+  const endTime = new Date(startTime.getTime() + Number(duration) * 60 * 1000);
+  const booking: Partial<Booking> = {
+    customer,
+    employee,
+    service,
+    startTime,
+    endTime,
+    status,
+    notes: faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.7 }) ?? undefined,
+    totalPrice: service.price,
+    reminderSent: startTime < now,
+  };
+  if (status === BookingStatus.CANCELLED) {
+    addCancellationDetails(booking, startTime as Date, now);
+  }
+  return booking;
+}
+function addCancellationDetails(
+  booking: Partial<Booking>,
+  startTime: Date,
+  now: Date,
+): void {
+  const [fromDate, toDate] = startTime < now
+    ? [startTime, now]
+    : [now, startTime];
+  booking.cancelledAt = faker.date.between({ from: fromDate, to: toDate });
+  booking.cancellationReason = faker.lorem.sentence();
+}
+function computeStatusDistribution(bookings: Booking[]): StatusDistribution {
+  return {
+    total: bookings.length,
+    confirmed: bookings.filter(b => b.status === BookingStatus.CONFIRMED).length,
+    pending: bookings.filter(b => b.status === BookingStatus.PENDING).length,
+    cancelled: bookings.filter(b => b.status === BookingStatus.CANCELLED).length,
+  };
+}
+export const createSampleBookings = async (dataSource: DataSource): Promise<StatusDistribution> => {
+  const userRepository: Repository<User> = dataSource.getRepository(User);
+  const employeeRepository: Repository<Employee> = dataSource.getRepository(Employee);
+  const serviceRepository: Repository<Service> = dataSource.getRepository(Service);
+  const bookingRepository: Repository<Booking> = dataSource.getRepository(Booking);
+  try {
+    console.log('Starting to create sample bookings...');
+    const employee = await employeeRepository.findOne({
+      relations: ['user'],
+      where: { user: { email: process.env.EMPLOYEE_EMAIL } },
+    });
+    if (!employee) {
+      throw new Error("Employee not found. Please run initial data seed first.");
+    }
+    const services: Service[] = await serviceRepository.find();
+    if (!services || services.length === 0) {
+      throw new Error("No services found. Please run initial data seed first.");
+    }
+    console.log('Creating sample customers...');
+    const customers: User[] = await createCustomers(userRepository, 10);
+    console.log(`Created ${customers.length} sample customers`);
+    const now = new Date();
+    console.log('Creating sample bookings...');
+    const bookings: Partial<Booking>[] = [];
+    for (let i = 0; i < 20; i++) {
+      const service = faker.helpers.arrayElement(services) as Service | null;
+      const customer = faker.helpers.arrayElement(customers) as User | null;
+      if (!service || !customer) {
+        throw new Error(`Failed to select service or customer for booking ${i + 1}`);
+      }
+      bookings.push(buildBooking(customer, employee as Employee, service, now, i));
+    }
+    console.log('Saving bookings to database...');
+    const savedBookings: Booking[] = await bookingRepository.save(bookings);
+    if (!savedBookings || !Array.isArray(savedBookings)) {
+      throw new Error('Failed to save bookings - no bookings returned from save operation');
+    }
+    const statusDistribution = computeStatusDistribution(savedBookings);
+    console.log("Sample bookings created successfully");
+    console.log("Status distribution:", statusDistribution);
+    return statusDistribution;
+  } catch (error) {
+    console.error("Error creating sample bookings:", error);
+    throw error;
+  }
+};
+````
+
+## File: backend/src/database/seeds/create-sample-orders.seed.ts
+````typescript
+import { DataSource, Repository } from "typeorm";
+import { Order } from "../../orders/entities/order.entity";
+import { Booking, BookingStatus } from "../../bookings/entities/booking.entity";
+/** Safely extract an error message from an unknown caught value */
+function getErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (typeof error === 'string') {
+    return error;
+  }
+  return 'Unknown error';
+}
+async function fetchConfirmedBookings(
+  bookingRepository: Repository<Booking>,
+): Promise<Booking[]> {
+  const confirmedBookings = await bookingRepository.find({
+    where: { status: BookingStatus.CONFIRMED },
+    relations: ["customer", "employee", "service"],
+  }) as Booking[] | null;
+  if (!confirmedBookings || !Array.isArray(confirmedBookings)) {
+    throw new Error('Failed to fetch confirmed bookings');
+  }
+  return confirmedBookings;
+}
+async function saveOrder(
+  booking: Booking,
+  orderRepository: Repository<Order>,
+): Promise<Order> {
+  const order = orderRepository.create({
+    booking: booking,
+    completedAt: new Date(),
+    totalAmount: booking.totalPrice,
+    notes: `Order created for booking ${booking.id}`,
+  });
+  if (!order) {
+    throw new Error(`Failed to create order for booking ${booking.id}`);
+  }
+  const savedOrder: Order = await orderRepository.save(order);
+  if (!savedOrder) {
+    throw new Error(`Failed to save order for booking ${booking.id}`);
+  }
+  return savedOrder;
+}
+async function markBookingCompleted(
+  booking: Booking,
+  bookingRepository: Repository<Booking>,
+): Promise<void> {
+  booking.status = BookingStatus.COMPLETED;
+  await bookingRepository.save(booking);
+}
+async function processBooking(
+  booking: Booking,
+  orderRepository: Repository<Order>,
+  bookingRepository: Repository<Booking>,
+): Promise<Order | null> {
+  try {
+    const savedOrder = await saveOrder(booking, orderRepository);
+    // Update booking status — failure here doesn't invalidate the order
+    try {
+      await markBookingCompleted(booking, bookingRepository);
+    } catch (statusError: unknown) {
+      console.error(`Failed to update status for booking ${booking.id}:`, getErrorMessage(statusError));
+    }
+    console.log(`Created order ${savedOrder.id} for booking ${booking.id}`);
+    return savedOrder;
+  } catch (error: unknown) {
+    console.error(`Error processing booking ${booking.id}:`, getErrorMessage(error));
+    return null;
+  }
+}
+export const createSampleOrders = async (dataSource: DataSource): Promise<void> => {
+  const bookingRepository: Repository<Booking> = dataSource.getRepository(Booking);
+  const orderRepository: Repository<Order> = dataSource.getRepository(Order);
+  try {
+    console.log('Starting to create sample orders...');
+    const confirmedBookings = await fetchConfirmedBookings(bookingRepository);
+    console.log(`Found ${confirmedBookings.length} confirmed bookings`);
+    const numberOfOrders = Math.min(20, confirmedBookings.length);
+    const selectedBookings = confirmedBookings.slice(0, numberOfOrders);
+    console.log(`Creating ${numberOfOrders} orders...`);
+    const validBookings = selectedBookings.filter(booking => {
+      if (!booking.id || !booking.totalPrice) {
+        console.error(`Invalid booking data: ${JSON.stringify(booking)}`);
+        return false;
+      }
+      return true;
+    });
+    const results = await Promise.all(
+      validBookings.map(booking => processBooking(booking, orderRepository, bookingRepository)),
+    );
+    const createdOrders: Order[] = results.filter((order): order is Order => order !== null);
+    if (createdOrders.length === 0) {
+      throw new Error('No orders were created successfully');
+    }
+    console.log(`Successfully created ${createdOrders.length} sample orders`);
+  } catch (error: unknown) {
+    console.error("Error creating sample orders:", getErrorMessage(error));
+    throw error;
+  }
+};
+````
+
+## File: backend/src/orders/orders.module.spec.ts
+````typescript
+import { Test, TestingModule } from '@nestjs/testing';
+import { OrdersModule } from './orders.module';
+import { OrdersService } from './orders.service';
+import { Order } from './entities/order.entity';
+import { DynamicModule, Type } from '@nestjs/common';
+import { Repository } from 'typeorm';
+interface MockOrdersService {
+  findAll: jest.Mock;
+  findOne: jest.Mock;
+  createFromBooking: jest.Mock;
+}
+// Mock OrdersService
+const mockOrdersService: MockOrdersService = {
+  findAll: jest.fn(),
+  findOne: jest.fn(),
+  createFromBooking: jest.fn(),
+};
+// Mock repository
+const mockRepository: Partial<Repository<Order>> = {
+  find: jest.fn(),
+  findOne: jest.fn(),
+  save: jest.fn(),
+  create: jest.fn(),
+};
+// Mock EmployeesModule
+jest.mock('../employees/employees.module', () => ({
+  EmployeesModule: class MockEmployeesModule {
+    static readonly moduleName = 'EmployeesModule';
+    readonly _brand = 'EmployeesModule';
+  },
+}));
+// Mock SharedModule
+jest.mock('../shared/shared.module', () => ({
+  SharedModule: class MockSharedModule {
+    static readonly moduleName = 'SharedModule';
+    readonly _brand = 'SharedModule';
+  },
+}));
+describe('OrdersModule', () => {
+  let moduleRef: TestingModule;
+  beforeEach(async () => {
+    moduleRef = await Test.createTestingModule({
+      imports: [
+        {
+          module: class MockTypeOrmModule {
+            static readonly moduleName = 'TypeOrmModule';
+            readonly _brand = 'TypeOrmModule';
+          },
+          providers: [
+            {
+              provide: 'OrderRepository',
+              useValue: mockRepository,
+            },
+          ],
+        },
+      ],
+      providers: [
+        {
+          provide: OrdersService,
+          useValue: mockOrdersService,
+        },
+      ],
+    }).compile();
+  });
+  it('should be defined', () => {
+    expect(moduleRef).toBeDefined();
+  });
+  it('should have correct module metadata', () => {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const imports: (Type<unknown> | DynamicModule)[] = Reflect.getMetadata('imports', OrdersModule);
+    // Should have 3 imports: SharedModule, EmployeesModule, AuthModule
+    expect(imports).toHaveLength(3);
+    // Get all module names
+    const moduleNames = imports
+      .map((item): string | null => {
+        if (typeof item === "function") {
+          return (item as { name: string }).name;
+        }
+        return null;
+      })
+      .filter((name): name is string => Boolean(name));
+    // AuthModule is not mocked, so its name remains
+    expect(moduleNames).toContain('AuthModule');
+    // Verify we have 3 module imports total
+    expect(moduleNames).toHaveLength(3);
+  });
+  it('should export OrdersService', () => {
+    const exports = Reflect.getMetadata('exports', OrdersModule) as unknown[];
+    expect(exports).toContain(OrdersService);
+  });
+});
+````
+
+## File: frontend/customer/tsconfig.node.json
+````json
+{
+  "extends": "@tsconfig/node26/tsconfig.json",
+  "include": [
+    "vite.config.*",
+    "vitest.config.*",
+    "cypress.config.*",
+    "nightwatch.conf.*",
+    "playwright.config.*"
+  ],
+  "compilerOptions": {
+    "composite": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
+
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["node"]
+  }
+}
+````
+
 ## File: .github/workflows/repomix.yml
 ````yaml
 name: Repository Documentation
@@ -22863,7 +22893,7 @@ jobs:
           mkdir -p DOCS
           echo "Running Repomix..."
           if ! repomix --output DOCS/repository_context.txt --style markdown --remove-empty-lines --verbose; then
-            echo "Error: Repomix command failed"
+            echo "Error: Repomix command failed" >&2
             # Print directory contents for debugging
             echo "DOCS directory contents:"
             ls -la DOCS/
@@ -22871,14 +22901,14 @@ jobs:
           fi
           echo "Verifying output file..."
           if [ ! -f "DOCS/repository_context.txt" ]; then
-            echo "Error: repository_context.txt was not created"
+            echo "Error: repository_context.txt was not created" >&2
             # Print directory contents for debugging
             echo "DOCS directory contents:"
             ls -la DOCS/
             exit 1
           fi
           if [ ! -s "DOCS/repository_context.txt" ]; then
-            echo "Error: repository_context.txt is empty"
+            echo "Error: repository_context.txt is empty" >&2
             exit 1
           fi
           echo "Repository context file generated successfully"
@@ -22896,44 +22926,22 @@ jobs:
             echo "Changes detected, committing..."
             # Stage only repository_context.txt to avoid unintended changes
             if ! git add DOCS/repository_context.txt; then
-              echo "Error: Failed to stage repository_context.txt"
+              echo "Error: Failed to stage repository_context.txt" >&2
               exit 1
             fi
             if ! git commit -m "docs: update repository context via Repomix [skip ci]"; then
-              echo "Error: Failed to create commit"
+              echo "Error: Failed to create commit" >&2
               exit 1
             fi
             echo "Pushing to main branch..."
             if ! git push; then
-              echo "Error: Failed to push changes"
+              echo "Error: Failed to push changes" >&2
               exit 1
             fi
             echo "Successfully updated repository context"
           else
             echo "No changes detected in repository_context.txt"
           fi
-````
-
-## File: frontend/customer/tsconfig.node.json
-````json
-{
-  "extends": "@tsconfig/node26/tsconfig.json",
-  "include": [
-    "vite.config.*",
-    "vitest.config.*",
-    "cypress.config.*",
-    "nightwatch.conf.*",
-    "playwright.config.*"
-  ],
-  "compilerOptions": {
-    "composite": true,
-    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
-
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "types": ["node"]
-  }
-}
 ````
 
 ## File: Dockerfile
@@ -22944,7 +22952,9 @@ jobs:
 FROM node:26 AS backend-builder
 WORKDIR /app/backend
 COPY backend/package.json backend/pnpm-lock.yaml ./
-RUN npm install -g pnpm@11 && pnpm install
+RUN npm install -g --ignore-scripts pnpm@12.24.0 \
+    && pnpm install --frozen-lockfile --ignore-scripts \
+    && pnpm rebuild bcrypt
 COPY backend .
 RUN pnpm build
 
@@ -22952,7 +22962,8 @@ RUN pnpm build
 FROM node:26 AS frontend-builder
 WORKDIR /app/frontend
 COPY frontend/admin/package.json frontend/admin/pnpm-lock.yaml ./
-RUN npm install -g pnpm@11 && pnpm install
+RUN npm install -g --ignore-scripts pnpm@12.24.0 \
+    && pnpm install --frozen-lockfile --ignore-scripts
 COPY frontend/admin .
 RUN pnpm build
 
@@ -22971,7 +22982,7 @@ COPY --from=frontend-builder /app/frontend/node_modules ./frontend/node_modules
 COPY --from=frontend-builder /app/frontend/package.json ./frontend/package.json
 
 # Install serve to serve the frontend
-RUN npm install -g serve
+RUN npm install -g --ignore-scripts serve@14.2.8
 
 # Set environment variables
 ENV NODE_ENV=production
