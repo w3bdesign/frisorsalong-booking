@@ -79,7 +79,7 @@ describe('OrdersModule', () => {
     const imports: (Type<unknown> | DynamicModule)[] = Reflect.getMetadata('imports', OrdersModule);
 
     // Should have 3 imports: SharedModule, EmployeesModule, AuthModule
-    expect(imports.length).toBe(3);
+    expect(imports).toHaveLength(3);
 
     // Get all module names
     const moduleNames = imports
@@ -94,7 +94,7 @@ describe('OrdersModule', () => {
     // AuthModule is not mocked, so its name remains
     expect(moduleNames).toContain('AuthModule');
     // Verify we have 3 module imports total
-    expect(moduleNames.length).toBe(3);
+    expect(moduleNames).toHaveLength(3);
   });
 
   it('should export OrdersService', () => {
