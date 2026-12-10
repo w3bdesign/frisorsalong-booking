@@ -23005,7 +23005,7 @@ CMD ["sh", "-c", "node backend/dist/main.js & serve -s frontend/dist -l 5173"]
   "author": "",
   "private": true,
   "license": "MIT",
-  "packageManager": "pnpm@12.24.0",
+  "packageManager": "pnpm@12.27.0",
   "engines": {
     "node": ">=20",
     "pnpm": ">=11"
@@ -23094,7 +23094,7 @@ CMD ["sh", "-c", "node backend/dist/main.js & serve -s frontend/dist -l 5173"]
   "name": "admin-dashboard",
   "version": "0.0.3",
   "private": true,
-  "packageManager": "pnpm@12.24.0",
+  "packageManager": "pnpm@12.27.0",
   "engines": {
     "node": ">=20",
     "pnpm": ">=11"
@@ -23149,7 +23149,7 @@ CMD ["sh", "-c", "node backend/dist/main.js & serve -s frontend/dist -l 5173"]
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.24.0",
+  "packageManager": "pnpm@12.27.0",
   "engines": {
     "node": ">=20",
     "pnpm": ">=11"
