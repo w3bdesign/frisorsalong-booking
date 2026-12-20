@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository, Not, LessThan, MoreThan } from 'typeorm';
+import { Repository, Not, LessThan, MoreThan, EntityManager } from 'typeorm';
 import { EmployeesService } from './employees.service';
 import { Employee } from './entities/employee.entity';
 import { Booking } from '../bookings/entities/booking.entity';
@@ -283,6 +283,25 @@ describe('EmployeesService', () => {
           endTime: Not(LessThan(startTime)),
         },
       });
+    });
+
+    it("counts overlaps in the caller's transaction when given an entity manager", async () => {
+      ctx.mockEmployeeRepo.findOne.mockResolvedValue(createMockEmployee());
+      const count = jest.fn().mockResolvedValue(0);
+      const manager = { getRepository: jest.fn().mockReturnValue({ count }) };
+
+      const result = await ctx.service.isAvailable(
+        'employee-1',
+        startTime,
+        endTime,
+        undefined,
+        manager as unknown as EntityManager,
+      );
+
+      expect(result).toBe(true);
+      expect(manager.getRepository).toHaveBeenCalledWith(Booking);
+      expect(count).toHaveBeenCalled();
+      expect(ctx.bookingRepository.count).not.toHaveBeenCalled();
     });
 
     it('should return false when employee has conflicting bookings', async () => {

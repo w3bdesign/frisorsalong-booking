@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Not, MoreThan, LessThan, FindOptionsWhere } from 'typeorm';
+import { Repository, Not, MoreThan, LessThan, FindOptionsWhere, EntityManager } from 'typeorm';
 import { Employee } from './entities/employee.entity';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
@@ -107,7 +107,9 @@ export class EmployeesService {
     employeeId: string,
     startTime: Date,
     endTime: Date,
-    excludeBookingId?: string
+    excludeBookingId?: string,
+    /** Run the overlap query in the caller's transaction (see lockEmployeeSchedule). */
+    manager?: EntityManager,
   ): Promise<boolean> {
     const employee = await this.findOne(employeeId);
     
@@ -181,7 +183,8 @@ export class EmployeesService {
       whereCondition.id = Not(excludeBookingId);
     }
 
-    const overlappingBookings = await this.bookingRepository.count({
+    const bookings = manager ? manager.getRepository(Booking) : this.bookingRepository;
+    const overlappingBookings = await bookings.count({
       where: whereCondition,
     });
 

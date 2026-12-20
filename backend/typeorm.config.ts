@@ -14,6 +14,7 @@ export default new DataSource({
   migrations: [
     join(__dirname, "src", "database", "migrations", "1797803077028-Baseline.ts"),
     join(__dirname, "src", "database", "migrations", "1797803258394-CreatePayments.ts"),
+    join(__dirname, "src", "database", "migrations", "1797900000000-AddPaymentIdempotency.ts"),
   ],
   synchronize: false,
   logging: process.env.NODE_ENV === "development",
