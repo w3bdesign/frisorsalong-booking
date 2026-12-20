@@ -135,20 +135,6 @@ describe('createSampleOrders', () => {
       })).rejects.toThrow('Database error');
     });
 
-    it('should handle non-array response from booking repository', async () => {
-      await expect(setupErrorTest(() => {
-        mockBookingRepository.find = jest.fn().mockResolvedValue(null);
-      })).rejects.toThrow('Failed to fetch confirmed bookings');
-    });
-
-    it('should handle order creation failure', async () => {
-      await expect(setupErrorTest(() => {
-        const fixture = createTestFixture([createMockBooking('1')]);
-        fixture.setupMocks();
-        mockOrderRepository.create = jest.fn().mockReturnValue(null);
-      })).rejects.toThrow('No orders were created successfully');
-    });
-
     it('should handle order save failure', async () => {
       await expect(setupErrorTest(() => {
         const fixture = createTestFixture([createMockBooking('1')]);

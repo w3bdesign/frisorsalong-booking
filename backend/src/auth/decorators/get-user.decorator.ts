@@ -3,7 +3,8 @@ import { User } from '../../users/entities/user.entity';
 import { Request } from 'express';
 
 interface RequestWithUser extends Request {
-  user: User;
+  /** Set by the JWT guard; missing when the route is not authenticated. */
+  user?: User;
 }
 
 export const GetUser = createParamDecorator(

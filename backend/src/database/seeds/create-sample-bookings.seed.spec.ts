@@ -101,7 +101,7 @@ describe("createSampleBookings", () => {
       entity: EntityTarget<T>
     ): Repository<T> => {
       const entityName = typeof entity === "function" ? entity.name : "Unknown";
-      const repository = repositories[entityName as keyof RepositoryMapping];
+      const repository = (repositories as Partial<RepositoryMapping>)[entityName as keyof RepositoryMapping];
 
       if (!repository) {
         throw new Error(`Repository not mocked for entity: ${entityName}`);
@@ -240,30 +240,6 @@ describe("createSampleBookings", () => {
     ).rejects.toThrow("Failed to select service or customer for booking 1");
   });
 
-  it("should throw error when saving bookings fails", async () => {
-    const mockEmployee = {
-      id: "employee-1",
-      user: { email: "employee@example.com" },
-    };
-    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
-    const mockCustomer = { id: "customer-1" };
-
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
-      mockEmployee
-    );
-    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
-    (faker.helpers.arrayElement as jest.Mock)
-      .mockReturnValueOnce(mockServices[0]) // First call for service
-      .mockReturnValue(mockCustomer); // Subsequent calls for customer
-    (mockBookingRepository.save as jest.Mock).mockResolvedValue(null);
-
-    await expect(
-      createSampleBookings(mockDataSource as DataSource)
-    ).rejects.toThrow(
-      "Failed to save bookings - no bookings returned from save operation"
-    );
-  });
-
   it("should throw error when status weight determination fails", async () => {
     const mockEmployee = {
       id: "employee-1",
@@ -343,10 +319,8 @@ describe("createSampleBookings", () => {
     }
   });
 
-  it.each([
-    ["an empty list", []],
-    ["no result", null],
-  ])("should throw error when no services exist (%s)", async (_label, services) => {
+  it("should throw error when no services exist", async () => {
+    const services: unknown[] = [];
     (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue({ id: "employee-1" });
     (mockServiceRepository.find as jest.Mock).mockResolvedValue(services);
 

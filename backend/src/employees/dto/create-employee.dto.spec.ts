@@ -14,7 +14,7 @@ describe("CreateEmployeeDto", () => {
 
   it("should validate a valid DTO", async () => {
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should require firstName", async () => {
@@ -54,7 +54,7 @@ describe("CreateEmployeeDto", () => {
   it("should accept optional isActive", async () => {
     dto.isActive = false;
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should accept optional availability", async () => {
@@ -62,6 +62,6 @@ describe("CreateEmployeeDto", () => {
       monday: [{ start: "09:00", end: "17:00" }],
     };
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 });

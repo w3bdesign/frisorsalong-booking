@@ -43,9 +43,6 @@ export const createDataSource = (): DataSource => {
 };
 
 export const runSeeds = async (dataSource: DataSource): Promise<boolean> => {
-  if (!dataSource || typeof dataSource.initialize !== 'function') {
-    throw new Error('Invalid DataSource provided');
-  }
 
   try {
     await dataSource.initialize();

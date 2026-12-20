@@ -81,6 +81,9 @@ export default [
       // Fixed test credentials and exact money values are the point of these fixtures.
       "sonarjs/no-hardcoded-passwords": "off",
       "sonarjs/no-floating-point-equality": "off",
+      // Mocks implement Nest's generic interfaces (getRequest<T>()), and tests feed invalid values on purpose.
+      "@typescript-eslint/no-unnecessary-type-parameters": "off",
+      "@typescript-eslint/no-unsafe-enum-assignment": "off",
     },
   },
 ];

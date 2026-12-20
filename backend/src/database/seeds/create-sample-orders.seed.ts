@@ -21,10 +21,6 @@ async function fetchConfirmedBookings(
     relations: { customer: true, employee: true, service: true },
   });
 
-  if (!confirmedBookings || !Array.isArray(confirmedBookings)) {
-    throw new Error('Failed to fetch confirmed bookings');
-  }
-
   return confirmedBookings;
 }
 
@@ -39,14 +35,8 @@ async function saveOrder(
     notes: `Order created for booking ${booking.id}`,
   });
 
-  if (!order) {
-    throw new Error(`Failed to create order for booking ${booking.id}`);
-  }
 
   const savedOrder: Order = await orderRepository.save(order);
-  if (!savedOrder) {
-    throw new Error(`Failed to save order for booking ${booking.id}`);
-  }
 
   return savedOrder;
 }

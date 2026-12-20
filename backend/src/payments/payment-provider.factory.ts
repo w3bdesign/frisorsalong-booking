@@ -32,7 +32,7 @@ export function createPaymentProvider(config: ConfigService): PaymentProvider {
       "FAKE_PAYMENT_WEBHOOK_SECRET must be set when the fake provider runs in production.",
     );
   }
-  if (secret === "") {
+  if (secret?.length === 0) {
     throw new Error("FAKE_PAYMENT_WEBHOOK_SECRET must not be empty.");
   }
   return new FakePaymentProvider(secret ?? "fake-webhook-secret");

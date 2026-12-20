@@ -4,7 +4,8 @@ import { User, UserRole } from "../../users/entities/user.entity";
 import { Request } from "express";
 
 interface RequestWithUser extends Request {
-  user: User;
+  /** Set by the JWT guard; missing when the route is not authenticated. */
+  user?: User;
 }
 
 @Injectable()
@@ -12,7 +13,7 @@ export class RolesGuard implements CanActivate {
   constructor(private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
-    const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(
+    const requiredRoles = this.reflector.getAllAndOverride<UserRole[] | undefined>(
       "roles",
       [context.getHandler(), context.getClass()],
     );

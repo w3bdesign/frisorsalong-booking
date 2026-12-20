@@ -117,7 +117,7 @@ export class BookingsService {
   }
 
   /** Today's bookings that are still in the queue, used to spread walk-ins across employees. */
-  private async countActiveToday(employeeId: string): Promise<number> {
+  private countActiveToday(employeeId: string): Promise<number> {
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     const endOfDay = new Date(startOfDay);

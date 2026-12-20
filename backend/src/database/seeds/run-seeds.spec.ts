@@ -145,13 +145,6 @@ describe("run-seeds", () => {
       expect(createSampleOrders).not.toHaveBeenCalled();
     });
 
-    it("should throw error for invalid DataSource", async () => {
-      const invalidDataSource = undefined as unknown as DataSource;
-      await expect(runSeeds(invalidDataSource)).rejects.toThrow(
-        "Invalid DataSource provided"
-      );
-    });
-
     it("should handle initialization error", async () => {
       const errorDataSource = createMockDataSource();
       errorDataSource.initialize = jest

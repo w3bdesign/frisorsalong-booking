@@ -32,7 +32,9 @@ describe("GetUser", () => {
   type DecoratorFactory = (data: unknown, ctx: ExecutionContext) => User;
   const decoratorFunction: DecoratorFactory = (() => {
     class TestController {
-      handler(@GetUser() _user: User): void {}
+      handler(@GetUser() _user: User): void {
+        // Only the parameter decorator is under test.
+      }
     }
     const args = Reflect.getMetadata(
       ROUTE_ARGS_METADATA,

@@ -25,7 +25,8 @@ const STATUS_WEIGHTS: StatusWeight[] = [
 ];
 
 function pickWeightedStatus(weights: StatusWeight[], bookingIndex: number): BookingStatus {
-  const randomWeight = Math.random(); // NOSONAR: picks demo data, not security-sensitive
+  // eslint-disable-next-line sonarjs/pseudo-random -- picks demo data, not security-sensitive
+  const randomWeight = Math.random(); // NOSONAR
   let cumulativeWeight = 0;
   const selected = weights.find(sw => {
     cumulativeWeight += sw.weight;
@@ -81,7 +82,7 @@ function buildBooking(
   });
 
   const duration: number = typeof service.duration === 'number' ? service.duration : 60;
-  const endTime = new Date(startTime.getTime() + Number(duration) * 60 * 1000);
+  const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
   const booking: Partial<Booking> = {
     customer,
@@ -143,7 +144,7 @@ export const createSampleBookings = async (dataSource: DataSource): Promise<Stat
     }
 
     const services: Service[] = await serviceRepository.find();
-    if (!services || services.length === 0) {
+    if (services.length === 0) {
       throw new Error("No services found. Please run initial data seed first.");
     }
 
@@ -169,9 +170,6 @@ export const createSampleBookings = async (dataSource: DataSource): Promise<Stat
     console.log('Saving bookings to database...');
     const savedBookings: Booking[] = await bookingRepository.save(bookings);
 
-    if (!savedBookings || !Array.isArray(savedBookings)) {
-      throw new Error('Failed to save bookings - no bookings returned from save operation');
-    }
 
     const statusDistribution = computeStatusDistribution(savedBookings);
     console.log("Sample bookings created successfully");

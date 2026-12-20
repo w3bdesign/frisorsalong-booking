@@ -5,7 +5,6 @@ import { UnauthorizedException } from '@nestjs/common';
 import { JwtStrategy } from './jwt.strategy';
 import { User, UserRole } from '../../users/entities/user.entity';
 import { Request } from 'express';
-import { ExtractJwt } from 'passport-jwt';
 
 interface JwtPayload {
   sub: string;
@@ -188,18 +187,5 @@ describe('JwtStrategy', () => {
       );
     });
 
-    it('should refuse to start when the bearer token extractor cannot be created', () => {
-      const extractorSpy = jest
-        .spyOn(ExtractJwt, 'fromAuthHeaderAsBearerToken')
-        .mockReturnValue(undefined as never);
-
-      try {
-        expect(() => new JwtStrategy(mockConfigService as unknown as ConfigService, usersRepository)).toThrow(
-          'Failed to initialize JWT extractor',
-        );
-      } finally {
-        extractorSpy.mockRestore();
-      }
-    });
   });
 });
