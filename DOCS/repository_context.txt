@@ -23137,7 +23137,7 @@ CMD ["sh", "-c", "node backend/dist/main.js & serve -s frontend/dist -l 5173"]
     "typescript": "~5.9.3",
     "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.3"
   }
 }
 ````
@@ -23199,7 +23199,7 @@ CMD ["sh", "-c", "node backend/dist/main.js & serve -s frontend/dist -l 5173"]
     "vite": "^8.4.4",
     "vite-plugin-vue-devtools": "^8.2.1",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.3"
   }
 }
 ````
