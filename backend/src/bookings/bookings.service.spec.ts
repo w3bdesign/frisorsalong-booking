@@ -61,7 +61,7 @@ const mockBookingRepository = {
     .fn()
     .mockImplementation(
       (booking: MockBooking): Promise<MockBooking> =>
-        Promise.resolve({ id: "booking1", ...booking })
+        Promise.resolve({ ...booking })
     ),
   findOne: jest
     .fn()
@@ -403,8 +403,9 @@ describe("BookingsService", () => {
       service: { id: "service1" },
       employee: { id: "emp1" },
     };
+    const newStartTime = new Date().toISOString();
     const updateDto: UpdateBookingDto = {
-      startTime: new Date().toISOString(),
+      startTime: newStartTime,
     };
 
     it("should update booking successfully", async () => {
@@ -413,7 +414,7 @@ describe("BookingsService", () => {
       mockEmployeesService.isAvailable.mockResolvedValue(true);
       const updatedBooking: MockBooking = {
         id: mockBooking.id,
-        startTime: new Date(updateDto.startTime),
+        startTime: new Date(newStartTime),
         service: { id: mockBooking.service.id, duration: 30 },
         employee: { id: mockBooking.employee.id },
       };

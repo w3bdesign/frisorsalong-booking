@@ -251,7 +251,7 @@ const filteredOrders = computed(() => {
 
 const totalAmount = computed(() => {
   return filteredOrders.value.reduce((sum, order) => {
-    return sum + parseFloat(order.totalAmount);
+    return sum + Number.parseFloat(order.totalAmount);
   }, 0);
 });
 
@@ -271,7 +271,7 @@ function formatTime(dateString: string): string {
 
 function formatPrice(price: string | number): string {
   try {
-    const amount = typeof price === "string" ? parseFloat(price) : price;
+    const amount = typeof price === "string" ? Number.parseFloat(price) : price;
     return new Intl.NumberFormat("nb-NO", {
       style: "currency",
       currency: "NOK",
@@ -285,8 +285,8 @@ function formatPrice(price: string | number): string {
 }
 
 function refreshData() {
-  ordersStore.fetchOrders(true);
-  employeesStore.fetchEmployees();
+  void ordersStore.fetchOrders(true);
+  void employeesStore.fetchEmployees();
 }
 
 function showAllOrders() {
@@ -315,8 +315,8 @@ onMounted(async () => {
   
   // Set up periodic refresh every 5 minutes
   refreshInterval = window.setInterval(() => {
-    ordersStore.fetchOrders();
-    employeesStore.fetchEmployees();
+    void ordersStore.fetchOrders();
+    void employeesStore.fetchEmployees();
   }, 300000); // 5 minutes in milliseconds
 });
 

@@ -1,8 +1,11 @@
 import path from "node:path";
 import tsParser from "@typescript-eslint/parser";
 import tsPlugin from "@typescript-eslint/eslint-plugin";
+import sonarjs from "eslint-plugin-sonarjs";
 
 export default [
+  // SonarSource rules (what SonarCloud reports), run locally and in CI.
+  { ...sonarjs.configs.recommended, files: ["src/**/*.ts", "test/**/*.ts"] },
   {
     files: ["src/**/*.ts", "test/**/*.ts"],
     languageOptions: {
@@ -16,18 +19,24 @@ export default [
       "@typescript-eslint": tsPlugin,
     },
     rules: {
-      ...tsPlugin.configs["recommended"].rules,
-      ...tsPlugin.configs["recommended-requiring-type-checking"].rules,
+      // The strict and stylistic sets cover what Codacy and SonarCloud report
+      // (unnecessary conditions, `??` over `||`, `T[]`, non-null assertions...).
+      ...tsPlugin.configs["strict-type-checked"].rules,
+      ...tsPlugin.configs["stylistic-type-checked"].rules,
       "@typescript-eslint/no-unsafe-member-access": "error",
       "@typescript-eslint/no-unsafe-call": "error",
       "@typescript-eslint/no-explicit-any": "error",
       "@typescript-eslint/no-unsafe-return": "error",
       "@typescript-eslint/no-unsafe-assignment": "error",
       "@typescript-eslint/no-unsafe-argument": "error",
-      // Temporary measure
-      "@typescript-eslint/unbound-method": "off",
-      // End temporary
       "@typescript-eslint/explicit-module-boundary-types": "error",
+      // NestJS DTO classes double as types for plain objects and are spread into entities.
+      "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
+      "@typescript-eslint/no-misused-spread": "off",
+      // Covered by @typescript-eslint/no-unused-vars, which honours the `_unused` convention.
+      "sonarjs/no-unused-vars": "off",
+      // Numbers in messages (`${count} bookings`) are safe; other types must be converted explicitly.
+      "@typescript-eslint/restrict-template-expressions": ["error", { allowNumber: true }],
       "@typescript-eslint/no-floating-promises": "error",
       "@typescript-eslint/no-misused-promises": [
         "error",
@@ -54,13 +63,6 @@ export default [
           allowWithDecorator: true,
         },
       ],
-      // Allow empty functions in test mocks (e.g., mockImplementation(() => {}))
-      "@typescript-eslint/no-empty-function": [
-        "error",
-        {
-          allow: ["arrowFunctions"],
-        },
-      ],
       // Disable redundant type constituent check to allow explicit union types
       "@typescript-eslint/no-redundant-type-constituents": "warn",
     },
@@ -70,10 +72,15 @@ export default [
     files: ["src/**/*.spec.ts", "test/**/*.ts"],
     rules: {
       "@typescript-eslint/no-extraneous-class": "off",
-      "@typescript-eslint/no-empty-function": "off",
       "@typescript-eslint/no-useless-constructor": "off",
-      "@typescript-eslint/require-await": "off",
-      "@typescript-eslint/no-redundant-type-constituents": "off",
+      // `expect(mock.method).toHaveBeenCalled()` only reads the mock; it never calls it unbound.
+      "@typescript-eslint/unbound-method": "off",
+      // Mocks are plain objects standing in for entities and services.
+      "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
+      "@typescript-eslint/no-misused-spread": "off",
+      // Fixed test credentials and exact money values are the point of these fixtures.
+      "sonarjs/no-hardcoded-passwords": "off",
+      "sonarjs/no-floating-point-equality": "off",
     },
   },
 ];

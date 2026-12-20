@@ -5,30 +5,32 @@ import { PaymentStatus } from "./entities/payment.entity";
  * Allowed payment status changes. Anything else (including a repeated or
  * out-of-order webhook) is ignored, which makes status updates idempotent.
  */
-const TRANSITIONS: Record<PaymentStatus, readonly PaymentStatus[]> = {
-  [PaymentStatus.PENDING]: [
-    PaymentStatus.AUTHORIZED,
-    PaymentStatus.CAPTURED,
-    PaymentStatus.FAILED,
-    PaymentStatus.CANCELLED,
-  ],
-  [PaymentStatus.AUTHORIZED]: [
-    PaymentStatus.CAPTURED,
-    PaymentStatus.FAILED,
-    PaymentStatus.CANCELLED,
-  ],
-  [PaymentStatus.CAPTURED]: [PaymentStatus.REFUNDED],
-  [PaymentStatus.FAILED]: [],
-  [PaymentStatus.CANCELLED]: [],
-  [PaymentStatus.REFUNDED]: [],
-};
+function allowedTransitions(from: PaymentStatus): readonly PaymentStatus[] {
+  switch (from) {
+    case PaymentStatus.PENDING:
+      return [
+        PaymentStatus.AUTHORIZED,
+        PaymentStatus.CAPTURED,
+        PaymentStatus.FAILED,
+        PaymentStatus.CANCELLED,
+      ];
+    case PaymentStatus.AUTHORIZED:
+      return [PaymentStatus.CAPTURED, PaymentStatus.FAILED, PaymentStatus.CANCELLED];
+    case PaymentStatus.CAPTURED:
+      return [PaymentStatus.REFUNDED];
+    case PaymentStatus.FAILED:
+    case PaymentStatus.CANCELLED:
+    case PaymentStatus.REFUNDED:
+      return [];
+  }
+}
 
 export function canTransition(from: PaymentStatus, to: PaymentStatus): boolean {
-  return TRANSITIONS[from].includes(to);
+  return allowedTransitions(from).includes(to);
 }
 
 export function isFinalPaymentStatus(status: PaymentStatus): boolean {
-  return TRANSITIONS[status].length === 0 || status === PaymentStatus.CAPTURED;
+  return allowedTransitions(status).length === 0 || status === PaymentStatus.CAPTURED;
 }
 
 export interface BookingTransition {

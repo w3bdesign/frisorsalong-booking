@@ -337,6 +337,6 @@ const handleCancel = async (id: string | number) => {
 };
 
 onMounted(() => {
-  bookingStore.fetchUpcomingBookings();
+  void bookingStore.fetchUpcomingBookings();
 });
 </script>

@@ -52,7 +52,7 @@ const isRetryable = (err: unknown): boolean =>
 
 /** Redirects the browser; a separate function so tests can replace it. */
 export const navigation = {
-  assign: (url: string): void => window.location.assign(url),
+  assign: (url: string): void => { window.location.assign(url); },
 }
 
 export const usePaymentStore = defineStore('payment', () => {

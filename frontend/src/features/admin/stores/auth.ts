@@ -72,7 +72,7 @@ function handleAxiosError(error: AxiosError<ErrorResponse>): string {
   }
 
   // No status code, try backend message
-  if (error.response?.data?.message) {
+  if (error.response?.data.message) {
     return extractBackendMessage(error.response.data.message);
   }
 

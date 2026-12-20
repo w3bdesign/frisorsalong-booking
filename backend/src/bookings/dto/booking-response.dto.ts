@@ -10,12 +10,12 @@ interface BookingWithRelations extends Booking {
 }
 
 export class BookingResponseDto {
-  id: string;
-  customerName: string;
-  employeeName: string;
-  serviceName: string;
-  startTime: string;
-  status: BookingStatus;
+  id!: string;
+  customerName!: string;
+  employeeName!: string;
+  serviceName!: string;
+  startTime!: string;
+  status!: BookingStatus;
 
   static fromEntity(booking: BookingWithRelations): BookingResponseDto {
     const dto = new BookingResponseDto();

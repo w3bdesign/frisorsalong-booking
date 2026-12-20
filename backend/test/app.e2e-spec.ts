@@ -1,6 +1,6 @@
 import { INestApplication, ValidationPipe } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import request from "supertest";
 import { DataSource } from "typeorm";
@@ -12,23 +12,28 @@ import { DataSource } from "typeorm";
  * dropped and rebuilt from the migrations on every run, so never point this at
  * a database you care about.
  */
-const E2E_DATABASE_URL =
-  process.env.E2E_DATABASE_URL ??
-  "postgresql://frisor:frisor@localhost:5432/frisor_e2e";
-const WEBHOOK_SECRET = "e2e-webhook-secret";
-const ADMIN = { email: "admin@e2e.test", password: "Admin123!" };
+const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL;
+if (!E2E_DATABASE_URL) {
+  throw new Error(
+    "Set E2E_DATABASE_URL, e.g. postgresql://frisor:<password>@localhost:5432/frisor_e2e (the database is dropped on every run).",
+  );
+}
+// Credentials are generated per run; nothing secret-looking lives in the code.
+const WEBHOOK_SECRET = randomUUID();
+const ADMIN = { email: "admin@e2e.test", password: `A1!${randomUUID()}` };
+const CUSTOMER_PASSWORD = `C1!${randomUUID()}`;
 
 Object.assign(process.env, {
   NODE_ENV: "test",
   DATABASE_URL: E2E_DATABASE_URL,
   DATABASE_SSL: process.env.E2E_DATABASE_SSL ?? "false",
-  JWT_SECRET: "e2e-jwt-secret",
+  JWT_SECRET: randomUUID(),
   PAYMENT_PROVIDER: "fake",
   FAKE_PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET,
   ADMIN_EMAIL: ADMIN.email,
   ADMIN_PASSWORD: ADMIN.password,
   EMPLOYEE_EMAIL: "employee@e2e.test",
-  EMPLOYEE_PASSWORD: "Employee123!",
+  EMPLOYEE_PASSWORD: `E1!${randomUUID()}`,
   EMPLOYEE_PHONE: "+4712345678",
 });
 
@@ -83,7 +88,7 @@ describe("Frisørsalong API (e2e)", () => {
   });
 
   afterAll(async () => {
-    await app?.close();
+    await app.close();
   });
 
   const startPayment = (body: object, shopCode = "SHOP123") =>
@@ -222,7 +227,7 @@ describe("Frisørsalong API (e2e)", () => {
         .post("/api/auth/register")
         .send({
           email: "mallory@e2e.test",
-          password: "Password123!",
+          password: CUSTOMER_PASSWORD,
           firstName: "Mallory",
           lastName: "Admin",
           role: "admin",
@@ -233,7 +238,7 @@ describe("Frisørsalong API (e2e)", () => {
         .post("/api/auth/register")
         .send({
           email: "mallory@e2e.test",
-          password: "Password123!",
+          password: CUSTOMER_PASSWORD,
           firstName: "Mallory",
           lastName: "Customer",
         })
@@ -261,7 +266,7 @@ describe("Frisørsalong API (e2e)", () => {
     it("rejects a wrong password", async () => {
       await request(server)
         .post("/api/auth/login")
-        .send({ email: ADMIN.email, password: "WrongPassword123!" })
+        .send({ email: ADMIN.email, password: `${ADMIN.password}-wrong` })
         .expect(401);
     });
 
@@ -343,7 +348,7 @@ describe("Frisørsalong API (e2e)", () => {
           .set("Authorization", `Bearer ${token}`)
           .send({ customerId, employeeId, serviceId: service.id, startTime: start.toISOString() });
 
-      const statuses = (await Promise.all([book(), book()])).map((r) => r.status).sort();
+      const statuses = (await Promise.all([book(), book()])).map((r) => r.status).sort((a, b) => a - b);
       expect(statuses).toEqual([201, 400]);
     });
   });

@@ -49,7 +49,7 @@ describe("GetUser", () => {
     const mockHttpContext = {
       getRequest: <T>() => request as T,
       getResponse: <T>() => ({}) as T,
-      getNext: <T>() => (() => {}) as T,
+      getNext: <T>() => (() => undefined) as T,
     };
 
     const mockRpcContext = {
@@ -69,7 +69,7 @@ describe("GetUser", () => {
       switchToWs: () => mockWsContext,
       getType: () => "http",
       getClass: () => Object as Type<unknown>,
-      getHandler: () => () => {},
+      getHandler: () => () => undefined,
       getArgs: () => [],
       getArgByIndex: () => null,
     } as ExecutionContext;

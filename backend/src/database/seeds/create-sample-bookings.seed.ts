@@ -25,7 +25,7 @@ const STATUS_WEIGHTS: StatusWeight[] = [
 ];
 
 function pickWeightedStatus(weights: StatusWeight[], bookingIndex: number): BookingStatus {
-  const randomWeight = Math.random();
+  const randomWeight = Math.random(); // NOSONAR: picks demo data, not security-sensitive
   let cumulativeWeight = 0;
   const selected = weights.find(sw => {
     cumulativeWeight += sw.weight;
@@ -90,7 +90,7 @@ function buildBooking(
     startTime,
     endTime,
     status,
-    notes: faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.7 }) ?? undefined,
+    notes: faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.7 }),
     totalPrice: service.price,
     reminderSent: startTime < now,
   };

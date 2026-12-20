@@ -119,6 +119,6 @@ import { useServicesStore } from '@/features/customer/stores/services'
 const store = useServicesStore()
 
 onMounted(() => {
-  store.fetchServices()
+  void store.fetchServices()
 })
 </script>

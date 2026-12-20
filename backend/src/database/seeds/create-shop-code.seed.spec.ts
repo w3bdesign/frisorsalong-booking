@@ -13,7 +13,7 @@ describe("createShopCode", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.spyOn(console, "log").mockImplementation(() => {});
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
     delete process.env.SHOP_CODE;
     delete process.env.SHOP_NAME;
   });

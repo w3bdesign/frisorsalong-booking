@@ -1,9 +1,9 @@
 export class UpcomingCustomerDto {
-  firstName: string;
-  estimatedWaitingTime: number; // in minutes
+  firstName!: string;
+  estimatedWaitingTime!: number; // in minutes
 }
 
 export class UpcomingCountResponseDto {
-  count: number;
-  customers: UpcomingCustomerDto[];
+  count!: number;
+  customers!: UpcomingCustomerDto[];
 }

@@ -17,6 +17,6 @@ describe("HealthController", () => {
     );
 
     await expect(controller.ready()).resolves.toBe(result);
-    expect(db.pingCheck).toHaveBeenCalledWith("database", { timeout: 3000 });
+    expect(db.pingCheck).toHaveBeenCalledWith("database");
   });
 });

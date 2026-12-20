@@ -102,8 +102,8 @@ describe('Orders Store', () => {
     })
 
     it('skips a second request while loading unless forced', async () => {
-      let resolve: (value: unknown) => void = () => {}
-      mockGet.mockReturnValue(new Promise((r) => (resolve = r)) as ReturnType<typeof api.get>)
+      let resolve: (value: unknown) => void = vi.fn()
+      mockGet.mockReturnValue(new Promise((r) => (resolve = r)))
       const store = useOrdersStore()
 
       const first = store.fetchOrders()

@@ -39,7 +39,7 @@ describe("CreateEmployeeDto", () => {
   });
 
   it("should require specializations to be defined", async () => {
-    delete dto.specializations;
+    Reflect.deleteProperty(dto, "specializations");
     const errors = await validate(dto);
     expect(errors.length).toBeGreaterThan(0);
   });

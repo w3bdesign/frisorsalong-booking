@@ -66,8 +66,9 @@ describe('PaymentForm', () => {
 
   it('pays and shows the success screen', async () => {
     const { wrapper, paymentStore, bookingStore } = mountForm()
-    vi.mocked(paymentStore.startPayment).mockImplementation(async () => {
+    vi.mocked(paymentStore.startPayment).mockImplementation(() => {
       paymentStore.payment = payment('captured')
+      return Promise.resolve()
     })
 
     await wrapper.find('[data-test="pay"]').trigger('click')
@@ -83,8 +84,9 @@ describe('PaymentForm', () => {
 
   it('keeps the booking after a decline so the customer can retry', async () => {
     const { wrapper, paymentStore, bookingStore } = mountForm()
-    vi.mocked(paymentStore.startPayment).mockImplementation(async () => {
+    vi.mocked(paymentStore.startPayment).mockImplementation(() => {
       paymentStore.payment = payment('failed')
+      return Promise.resolve()
     })
 
     await wrapper.find('[data-test="pay"]').trigger('click')
@@ -108,7 +110,7 @@ describe('PaymentForm', () => {
     expect(button.text()).toContain('Behandler betaling')
     expect(button.attributes('disabled')).toBeDefined()
 
-    await (wrapper.vm as unknown as { pay: () => Promise<void> }).pay?.()
+    await (wrapper.vm as unknown as { pay: () => Promise<void> }).pay()
     expect(paymentStore.startPayment).not.toHaveBeenCalled()
   })
 

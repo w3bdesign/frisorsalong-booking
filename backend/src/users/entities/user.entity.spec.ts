@@ -37,7 +37,7 @@ describe('User Entity', () => {
     });
 
     it('should not hash the password if it has not been modified', async () => {
-      user.password = undefined;
+      user.password = '';
       await user.hashPassword();
 
       expect(bcrypt.genSalt).not.toHaveBeenCalled();

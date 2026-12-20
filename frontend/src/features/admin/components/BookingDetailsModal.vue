@@ -141,22 +141,22 @@ watch(
   { immediate: true },
 );
 
-const PAYMENT_STATUS_TEXT: Record<string, string> = {
-  pending: 'Venter',
-  authorized: 'Reservert',
-  captured: 'Betalt',
-  failed: 'Avvist',
-  cancelled: 'Avbrutt',
-  refunded: 'Refundert',
-};
+const PAYMENT_STATUS_TEXT = new Map<string, string>([
+  ['pending', 'Venter'],
+  ['authorized', 'Reservert'],
+  ['captured', 'Betalt'],
+  ['failed', 'Avvist'],
+  ['cancelled', 'Avbrutt'],
+  ['refunded', 'Refundert'],
+]);
 
-const paymentStatusText = (status: string): string => PAYMENT_STATUS_TEXT[status] ?? status;
+const paymentStatusText = (status: string): string => PAYMENT_STATUS_TEXT.get(status) ?? status;
 
 const formatAmount = (amount: number, currency: string): string =>
   new Intl.NumberFormat('nb-NO', { style: 'currency', currency }).format(amount);
 
 const emit = defineEmits<{
-  (e: 'close'): void;
+  close: [];
 }>();
 
 const getStatusColor = (status: string | undefined): string => {

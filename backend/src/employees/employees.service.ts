@@ -5,6 +5,12 @@ import { Employee } from './entities/employee.entity';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'node:crypto';
+
+/** An 8-character temporary password from a cryptographically secure source. */
+function generateTemporaryPassword(): string {
+  return randomBytes(6).toString('base64url');
+}
 import { User, UserRole } from '../users/entities/user.entity';
 import { Booking } from '../bookings/entities/booking.entity';
 
@@ -38,8 +44,7 @@ export class EmployeesService {
       throw new ConflictException('Email already exists');
     }
 
-    // Generate temporary password
-    const temporaryPassword = Math.random().toString(36).slice(-8);
+    const temporaryPassword = generateTemporaryPassword();
     const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
 
     // Create user
@@ -157,7 +162,7 @@ export class EmployeesService {
       const [startHour, startMinute] = slot.start.split(':').map(Number);
       const [endHour, endMinute] = slot.end.split(':').map(Number);
 
-      if (isNaN(startHour) || isNaN(startMinute) || isNaN(endHour) || isNaN(endMinute)) {
+      if (Number.isNaN(startHour) || Number.isNaN(startMinute) || Number.isNaN(endHour) || Number.isNaN(endMinute)) {
         return false;
       }
 
@@ -193,7 +198,7 @@ export class EmployeesService {
 
   async resetPassword(id: string): Promise<{ temporaryPassword: string }> {
     const employee = await this.findOne(id);
-    const temporaryPassword = Math.random().toString(36).slice(-8);
+    const temporaryPassword = generateTemporaryPassword();
     const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
 
     await this.userRepository.update(employee.user.id, {

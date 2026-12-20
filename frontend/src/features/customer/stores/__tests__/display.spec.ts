@@ -9,7 +9,7 @@ describe('Display Store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
   afterEach(() => {
@@ -201,7 +201,7 @@ describe('Display Store', () => {
   })
 
   it('reports no availability while a fetch is in flight', async () => {
-    let resolve: (value: unknown) => void = () => {}
+    let resolve: (value: unknown) => void = vi.fn()
     vi.mocked(api.get).mockReturnValue(new Promise((r) => (resolve = r)))
     const store = useDisplayStore()
     store.waitingCount = 0

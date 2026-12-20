@@ -21,36 +21,36 @@ export enum UserRole {
 @Entity("users")
 export class User {
   @PrimaryGeneratedColumn("uuid")
-  id: string;
+  id!: string;
 
   @Column({ length: 100 })
-  firstName: string;
+  firstName!: string;
 
   @Column({ length: 100 })
-  lastName: string;
+  lastName!: string;
 
   @Column({ unique: true })
-  email: string;
+  email!: string;
 
   @Column()
   @Exclude()
-  password: string;
+  password!: string;
 
   @Column({
     type: "enum",
     enum: UserRole,
     default: UserRole.CUSTOMER,
   })
-  role: UserRole;
+  role!: UserRole;
 
-  @Column({ nullable: true })
-  phoneNumber: string;
+  @Column({ type: "varchar", nullable: true })
+  phoneNumber!: string | null;
 
   @CreateDateColumn()
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn()
-  updatedAt: Date;
+  updatedAt!: Date;
 
   @BeforeInsert()
   @BeforeUpdate()

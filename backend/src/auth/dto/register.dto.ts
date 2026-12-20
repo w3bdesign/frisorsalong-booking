@@ -11,7 +11,7 @@ export class RegisterDto {
     description: "User email address",
   })
   @IsEmail({}, { message: "Vennligst oppgi en gyldig e-postadresse" })
-  email: string;
+  email!: string;
 
   @ApiProperty({
     example: "Password123!",
@@ -19,19 +19,19 @@ export class RegisterDto {
   })
   @IsString()
   @MinLength(8, { message: "Passordet må være minst 8 tegn langt" })
-  password: string;
+  password!: string;
 
   @ApiProperty({
     example: "John",
     description: "User first name",
   })
   @IsString()
-  firstName: string;
+  firstName!: string;
 
   @ApiProperty({
     example: "Doe",
     description: "User last name",
   })
   @IsString()
-  lastName: string;
+  lastName!: string;
 }

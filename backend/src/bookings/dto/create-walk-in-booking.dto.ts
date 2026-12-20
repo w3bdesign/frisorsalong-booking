@@ -3,11 +3,11 @@ import { IsNotEmpty, IsUUID, IsString, IsOptional } from "class-validator";
 export class CreateWalkInBookingDto {
   @IsNotEmpty()
   @IsUUID()
-  serviceId: string;
+  serviceId!: string;
 
   @IsNotEmpty()
   @IsString()
-  firstName: string;
+  firstName!: string;
 
   @IsOptional()
   @IsString()

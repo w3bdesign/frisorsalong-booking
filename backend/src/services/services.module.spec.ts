@@ -1,4 +1,4 @@
-import { Test } from '@nestjs/testing';
+import { Test, TestingModule } from '@nestjs/testing';
 import { ServicesModule } from './services.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Service } from './entities/service.entity';
@@ -25,7 +25,7 @@ const mockRepository = {
 };
 
 describe('ServicesModule', () => {
-  let moduleRef;
+  let moduleRef: TestingModule;
 
   beforeEach(async () => {
     moduleRef = await Test.createTestingModule({

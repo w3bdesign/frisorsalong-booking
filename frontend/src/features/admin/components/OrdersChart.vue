@@ -1,7 +1,7 @@
 <template>
   <!-- Chart.js needs a sized, relative parent when maintainAspectRatio is off. -->
-  <div class="relative h-64 bg-white rounded-lg sm:h-80">
-    <canvas ref="chartRef" role="img" :aria-label="chartTitle"></canvas>
+  <div class="relative h-64 bg-white rounded-lg sm:h-80" role="img" :aria-label="chartTitle">
+    <canvas ref="chartRef" aria-hidden="true"></canvas>
   </div>
 </template>
 
@@ -36,25 +36,20 @@ const chartTitle = computed(() => {
 });
 
 function prepareChartData() {
-  // Group orders by hour and calculate total amount for each hour
-  const ordersByHour = props.orders.reduce((acc: Record<string, number>, order: Order) => {
-    const date = new Date(order.completedAt);
-    const hour = date.getHours().toString().padStart(2, '0') + ':00';
-    acc[hour] = (acc[hour] || 0) + parseFloat(order.totalAmount);
-    return acc;
-  }, {});
+  // Total revenue per hour of the day (0-23)
+  const totalsByHour = new Map<number, number>();
+  for (const order of props.orders) {
+    const hour = new Date(order.completedAt).getHours();
+    totalsByHour.set(hour, (totalsByHour.get(hour) ?? 0) + Number.parseFloat(order.totalAmount));
+  }
 
-  // Create array of all hours from 00:00 to 23:00
-  const allHours = Array.from({ length: 24 }, (_, i) => 
-    `${i.toString().padStart(2, '0')}:00`
-  );
-
-  // Sort hours and ensure all hours are represented
-  const sortedHours = allHours.sort();
-  const data = sortedHours.map(hour => ordersByHour[hour] || 0);
+  // Every hour from 00:00 to 23:00, including hours without orders
+  const hours = Array.from({ length: 24 }, (_, hour) => hour);
+  const labels = hours.map((hour) => `${hour.toString().padStart(2, '0')}:00`);
+  const data = hours.map((hour) => totalsByHour.get(hour) ?? 0);
 
   return {
-    labels: sortedHours,
+    labels,
     datasets: [{
       label: 'Omsetning per time',
       data: data,
@@ -87,7 +82,7 @@ function createChart(): void {
           beginAtZero: true,
           ticks: {
             callback: function(tickValue: number | string): string {
-              const value = typeof tickValue === 'string' ? parseFloat(tickValue) : tickValue;
+              const value = typeof tickValue === 'string' ? Number.parseFloat(tickValue) : tickValue;
               return new Intl.NumberFormat('nb-NO', {
                 style: 'currency',
                 currency: 'NOK',

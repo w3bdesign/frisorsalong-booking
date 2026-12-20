@@ -22,6 +22,6 @@ export class HealthController {
   @HealthCheck()
   @ApiOperation({ summary: "Readiness check (includes the database)" })
   ready(): Promise<HealthCheckResult> {
-    return this.health.check([() => this.db.pingCheck("database", { timeout: 3000 })]);
+    return this.health.check([() => this.db.pingCheck("database")]);
   }
 }

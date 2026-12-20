@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { must } from '@/__tests__/must'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import EmployeesView from '../EmployeesView.vue'
@@ -20,7 +21,7 @@ const employee = (id: string, firstName: string, overrides: Partial<Employee> = 
     updatedAt: '',
     user: { id: `u-${id}`, firstName, lastName: 'Nordmann', email: `${firstName.toLowerCase()}@salong.no`, role: 'employee' },
     ...overrides,
-  }) as Employee
+  })
 
 type EmployeesStore = ReturnType<typeof useEmployeesStore>
 
@@ -60,7 +61,7 @@ describe('EmployeesView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
   afterEach(() => {
@@ -275,7 +276,7 @@ describe('EmployeesView', () => {
 
   it('ignores repeat submits and cancel while a save is in progress', async () => {
     const { wrapper, store } = mountView()
-    let resolveCreate: (value: { employee: Employee; temporaryPassword: string }) => void = () => {}
+    let resolveCreate: (value: { employee: Employee; temporaryPassword: string }) => void = vi.fn()
     vi.mocked(store.createEmployee).mockReturnValue(
       new Promise((resolve) => {
         resolveCreate = resolve
@@ -290,7 +291,7 @@ describe('EmployeesView', () => {
     expect(store.createEmployee).toHaveBeenCalledTimes(1)
     expect(wrapper.findAll('form input').every((i) => i.attributes('disabled') !== undefined)).toBe(true)
 
-    const cancel = wrapper.findAllComponents(BaseButton).find((b) => b.text() === 'Avbryt')!
+    const cancel = must(wrapper.findAllComponents(BaseButton).find((b) => b.text() === 'Avbryt'))
     expect(cancel.props('disabled')).toBe(true)
     cancel.vm.$emit('click', new MouseEvent('click'))
     await wrapper.vm.$nextTick()
@@ -346,7 +347,7 @@ describe('EmployeesView', () => {
     // Open the delete dialog, then open and cancel the edit form, which clears the selection.
     await button(wrapper, 'Slett').trigger('click')
     await button(wrapper, 'Rediger').trigger('click')
-    const cancelEdit = wrapper.findAll('form button').find((b) => b.text() === 'Avbryt')!
+    const cancelEdit = must(wrapper.findAll('form button').find((b) => b.text() === 'Avbryt'))
     await cancelEdit.trigger('click')
 
     const deleteButtons = buttons(wrapper, 'Slett')
@@ -377,7 +378,7 @@ describe('EmployeesView', () => {
 
   it('renders every dialog as a labelled modal that closes on Escape', async () => {
     const { wrapper, store } = mountView()
-    vi.mocked(store.resetPassword).mockResolvedValue({ temporaryPassword: 'Ny123!' } as never)
+    vi.mocked(store.resetPassword).mockResolvedValue({ temporaryPassword: 'Ny123!' })
     const escape = async () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       await flushPromises()

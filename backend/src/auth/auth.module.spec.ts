@@ -111,8 +111,7 @@ describe('AuthModule', () => {
 
     it('should have the correct controllers', () => {
       const controllers = Reflect.getMetadata('controllers', AuthModule) as Constructor<unknown>[];
-      expect(controllers).toBeDefined();
-      expect(controllers.length).toBe(1);
+      expect(controllers).toHaveLength(1);
     });
   });
 

@@ -7,7 +7,7 @@ export class LoginDto {
     description: "User email address",
   })
   @IsEmail({}, { message: "Vennligst oppgi en gyldig e-postadresse" })
-  email: string;
+  email!: string;
 
   @ApiProperty({
     example: "Password123!",
@@ -15,5 +15,5 @@ export class LoginDto {
   })
   @IsString()
   @MinLength(8, { message: "Passordet må være minst 8 tegn langt" })
-  password: string;
+  password!: string;
 }

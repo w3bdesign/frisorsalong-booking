@@ -310,7 +310,7 @@ describe("Auth Store", () => {
       });
 
     const loginFailingWith = async (error: unknown) => {
-      vi.spyOn(console, "error").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => undefined);
       mockPost.mockRejectedValueOnce(error);
       const store = useAuthStore();
       const success = await store.login(credentials);

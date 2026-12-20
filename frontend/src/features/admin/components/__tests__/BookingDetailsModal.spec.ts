@@ -79,7 +79,7 @@ describe('BookingDetailsModal', () => {
   })
 
   it('shows a fallback text when the date cannot be formatted', () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const wrapper = mountModal({ isOpen: true, booking: booking({ startTime: 'not-a-date' }) })
 
     expect(wrapper.find('#booking-datetime').text()).toBe('Dato ikke tilgjengelig')
@@ -88,7 +88,7 @@ describe('BookingDetailsModal', () => {
   })
 
   it('shows a loading text while the payment is being fetched', async () => {
-    vi.mocked(api.get).mockReturnValue(new Promise(() => {}))
+    vi.mocked(api.get).mockReturnValue(new Promise(() => undefined))
     const wrapper = mountModal({ isOpen: true, booking: booking() })
     await wrapper.vm.$nextTick()
 
@@ -164,7 +164,7 @@ describe('BookingDetailsModal', () => {
     expect(wrapper.emitted('close')).toHaveLength(2)
   })
 
-  it('is a labelled modal dialog that closes on Escape', async () => {
+  it('is a labelled modal dialog that closes on Escape', () => {
     const wrapper = mountModal({ isOpen: true, booking: booking() })
     const dialog = wrapper.find('[role="dialog"]')
 

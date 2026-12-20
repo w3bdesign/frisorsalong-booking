@@ -20,7 +20,8 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_USER: frisor
-          POSTGRES_PASSWORD: frisor
+          # Throwaway database for this run only; the password is unique per run.
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}
           POSTGRES_DB: frisor_e2e
         ports:
           - 5432:5432
@@ -64,7 +65,7 @@ jobs:
       - name: End-to-end tests (real PostgreSQL)
         run: pnpm test:e2e
         env:
-          E2E_DATABASE_URL: postgresql://frisor:frisor@localhost:5432/frisor_e2e
+          E2E_DATABASE_URL: postgresql://frisor:ci-${{ github.run_id }}@localhost:5432/frisor_e2e
 
       - name: Build
         run: pnpm build

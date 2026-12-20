@@ -133,7 +133,7 @@ describe("Bootstrap", () => {
     jest.spyOn(DocumentBuilder.prototype, "addBearerAuth").mockReturnThis();
     jest.spyOn(DocumentBuilder.prototype, "build").mockReturnThis();
 
-    jest.spyOn(console, "log").mockImplementation(() => {});
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
   });
 
   afterEach(() => {
@@ -280,7 +280,7 @@ describe("startApplication", () => {
     } as unknown as INestApplication);
     jest.spyOn(SwaggerModule, "createDocument").mockReturnValue({} as OpenAPIObject);
     jest.spyOn(SwaggerModule, "setup").mockReturnValue(undefined);
-    jest.spyOn(console, "log").mockImplementation(() => {});
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
     const exit = jest.spyOn(process, "exit").mockImplementation(() => undefined as never);
 
     await startApplication();
@@ -292,7 +292,7 @@ describe("startApplication", () => {
   it("logs the error and exits with code 1 when startup fails", async () => {
     const failure = new Error("port in use");
     jest.spyOn(NestFactory, "create").mockRejectedValue(failure);
-    const error = jest.spyOn(console, "error").mockImplementation(() => {});
+    const error = jest.spyOn(console, "error").mockImplementation(() => undefined);
     const exit = jest.spyOn(process, "exit").mockImplementation(() => undefined as never);
 
     await startApplication();

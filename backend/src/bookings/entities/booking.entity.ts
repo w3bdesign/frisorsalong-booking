@@ -24,51 +24,51 @@ export enum BookingStatus {
 @Entity("bookings")
 export class Booking {
   @PrimaryGeneratedColumn("uuid")
-  id: string;
+  id!: string;
 
   @ManyToOne(() => User, { nullable: false })
   @JoinColumn({ name: "customer_id" })
-  customer: User;
+  customer!: User;
 
   @ManyToOne(() => Employee, { nullable: false })
   @JoinColumn({ name: "employee_id" })
-  employee: Employee;
+  employee!: Employee;
 
   @ManyToOne(() => Service, { nullable: false })
   @JoinColumn({ name: "service_id" })
-  service: Service;
+  service!: Service;
 
   @Column({ type: "timestamp" })
-  startTime: Date;
+  startTime!: Date;
 
   @Column({ type: "timestamp" })
-  endTime: Date;
+  endTime!: Date;
 
   @Column({
     type: "enum",
     enum: BookingStatus,
     default: BookingStatus.PENDING,
   })
-  status: BookingStatus;
+  status!: BookingStatus;
 
   @Column("text", { nullable: true })
-  notes: string;
+  notes!: string;
 
   @Column("decimal", { precision: 10, scale: 2 })
-  totalPrice: number;
+  totalPrice!: number;
 
   @Column({ default: false })
-  reminderSent: boolean;
+  reminderSent!: boolean;
 
   @Column({ type: "timestamp", nullable: true })
-  cancelledAt: Date;
+  cancelledAt!: Date;
 
   @Column({ type: "text", nullable: true })
-  cancellationReason: string;
+  cancellationReason!: string;
 
   @CreateDateColumn()
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn()
-  updatedAt: Date;
+  updatedAt!: Date;
 }

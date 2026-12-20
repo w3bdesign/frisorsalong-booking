@@ -139,7 +139,7 @@ describe('JwtStrategy', () => {
       mockUsersRepository.findOne.mockRejectedValue(dbError);
 
       // Suppress console.error for this test
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
       await expect(strategy.validate(mockRequest, mockPayload))
         .rejects
@@ -156,7 +156,7 @@ describe('JwtStrategy', () => {
 
     it('should throw UnauthorizedException when the stored user is incomplete', async () => {
       mockUsersRepository.findOne.mockResolvedValue({ ...mockUser, firstName: undefined });
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
       await expect(strategy.validate(mockRequest, mockPayload))
         .rejects
@@ -167,7 +167,7 @@ describe('JwtStrategy', () => {
 
     it('should use a generic message when a non-Error value is thrown', async () => {
       mockUsersRepository.findOne.mockRejectedValue('connection reset');
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
       await expect(strategy.validate(mockRequest, mockPayload))
         .rejects

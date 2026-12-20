@@ -15,17 +15,17 @@ import { Service } from "../../services/entities/service.entity";
 @Entity("employees")
 export class Employee {
   @PrimaryGeneratedColumn("uuid")
-  id: string;
+  id!: string;
 
   @OneToOne(() => User, { nullable: false })
   @JoinColumn({ name: "user_id" })
-  user: User;
+  user!: User;
 
   @Column("text", { array: true, default: [] })
-  specializations: string[];
+  specializations!: string[];
 
   @Column("jsonb", { nullable: true })
-  availability: {
+  availability!: {
     monday?: { start: string; end: string }[];
     tuesday?: { start: string; end: string }[];
     wednesday?: { start: string; end: string }[];
@@ -47,14 +47,14 @@ export class Employee {
       referencedColumnName: "id",
     },
   })
-  services: Service[];
+  services!: Service[];
 
   @Column({ default: true })
-  isActive: boolean;
+  isActive!: boolean;
 
   @CreateDateColumn()
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn()
-  updatedAt: Date;
+  updatedAt!: Date;
 }

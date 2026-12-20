@@ -98,6 +98,8 @@ export class PaymentsService {
           payments.create({
             booking,
             provider: this.provider.name,
+            // Postgres returns decimals as strings, whatever the entity's type says.
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion
             amount: Number(booking.totalPrice),
             currency: "NOK",
             status: PaymentStatus.PENDING,

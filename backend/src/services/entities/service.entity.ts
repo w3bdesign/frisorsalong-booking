@@ -10,29 +10,29 @@ import {
 @Entity("services")
 export class Service {
   @PrimaryGeneratedColumn("uuid")
-  id: string;
+  id!: string;
 
   @Column()
-  name: string;
+  name!: string;
 
   @Column("text")
-  description: string;
+  description!: string;
 
   @Column("int")
-  duration: number; // Duration in minutes
+  duration!: number; // Duration in minutes
 
   @Column("decimal", { precision: 10, scale: 2 })
-  price: number;
+  price!: number;
 
   @Column({ default: true })
-  isActive: boolean;
+  isActive!: boolean;
 
   @ManyToMany("Employee", "services")
-  employees: import("../../employees/entities/employee.entity").Employee[];
+  employees!: import("../../employees/entities/employee.entity").Employee[];
 
   @CreateDateColumn()
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn()
-  updatedAt: Date;
+  updatedAt!: Date;
 }

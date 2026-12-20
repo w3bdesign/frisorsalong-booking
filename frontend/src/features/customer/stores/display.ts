@@ -18,10 +18,10 @@ export interface WaitingSlot {
 
 interface QueueResponse {
   count: number
-  customers: Array<{
+  customers: {
     firstName: string
     estimatedWaitingTime: number
-  }>
+  }[]
 }
 
 export const useDisplayStore = defineStore('display', () => {
@@ -73,7 +73,7 @@ export const useDisplayStore = defineStore('display', () => {
   }
 
   const generateWaitingSlots = (
-    customers: Array<{ firstName: string; estimatedWaitingTime: number }>,
+    customers: { firstName: string; estimatedWaitingTime: number }[],
   ) => {
     return customers.map((customer, index) => ({
       id: `slot-${index + 1}`,

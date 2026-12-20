@@ -35,7 +35,7 @@ export function useDialog(
     { immediate: true },
   )
 
-  onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
+  onBeforeUnmount(() => { document.removeEventListener('keydown', onKeydown); })
 }
 
 const FOCUSABLE = [
@@ -50,20 +50,22 @@ const FOCUSABLE = [
 /** Keeps Tab focus inside the panel: wraps from the last control to the first and back. */
 function trapTab(event: KeyboardEvent, panel: HTMLElement): void {
   const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE))
+  if (focusable.length === 0) {
+    event.preventDefault()
+    panel.focus()
+    return
+  }
+
   const first = focusable[0]
   const last = focusable[focusable.length - 1]
   const active = document.activeElement
 
-  if (!first || !last) {
-    event.preventDefault()
-    panel.focus()
-  } else if (!panel.contains(active)) {
-    event.preventDefault()
-    first.focus()
-  } else if (event.shiftKey && (active === first || active === panel)) {
+  const wrapsBackward = event.shiftKey && (active === first || active === panel)
+  const wrapsForward = !event.shiftKey && active === last
+  if (wrapsBackward) {
     event.preventDefault()
     last.focus()
-  } else if (!event.shiftKey && active === last) {
+  } else if (!panel.contains(active) || wrapsForward) {
     event.preventDefault()
     first.focus()
   }

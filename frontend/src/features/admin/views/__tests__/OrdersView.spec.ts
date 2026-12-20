@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { must } from '@/__tests__/must'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import OrdersView from '../OrdersView.vue'
@@ -60,7 +61,7 @@ function mountView(
 }
 
 const button = (wrapper: VueWrapper, label: string) =>
-  wrapper.findAll('button').find((b) => b.text() === label)!
+  must(wrapper.findAll('button').find((b) => b.text() === label))
 
 const chartOrders = (wrapper: VueWrapper) =>
   (wrapper.findComponent(OrdersChart).props('orders') as Order[]).map((o) => o.id)
@@ -70,8 +71,8 @@ describe('OrdersView', () => {
     vi.clearAllMocks()
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
     vi.setSystemTime(new Date(`${TODAY}T12:00:00Z`))
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
   afterEach(() => {
@@ -153,7 +154,7 @@ describe('OrdersView', () => {
     expect(rows[0].text()).toContain('250,00')
     expect(rows[0].text()).toContain('12:00')
     expect(rows[0].text()).toContain('Fornøyd kunde')
-    expect(rows[1].findAll('td').at(-1)!.text()).toBe('-')
+    expect(must(rows[1].findAll('td').at(-1)).text()).toBe('-')
     expect(rows[2].text()).toContain('Total')
     expect(rows[2].text()).toContain('349,50')
 

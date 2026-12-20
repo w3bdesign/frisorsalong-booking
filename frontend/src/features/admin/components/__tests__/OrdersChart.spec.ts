@@ -51,7 +51,7 @@ describe('OrdersChart', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      ctx as unknown as ReturnType<HTMLCanvasElement['getContext']>,
+      ctx,
     )
   })
 
@@ -131,11 +131,11 @@ describe('OrdersChart', () => {
     expect(ChartMock).not.toHaveBeenCalled()
   })
 
-  it('exposes the chart title as the canvas accessible name', () => {
+  it('exposes the chart as an image named by its title', () => {
     const wrapper = mount(OrdersChart, { props: { orders: [] } })
 
-    const canvas = wrapper.find('canvas')
-    expect(canvas.attributes('role')).toBe('img')
-    expect(canvas.attributes('aria-label')).toBe('Omsetning per time')
+    const figure = wrapper.find('[role="img"]')
+    expect(figure.attributes('aria-label')).toBe('Omsetning per time')
+    expect(wrapper.find('canvas').attributes('aria-hidden')).toBe('true')
   })
 })

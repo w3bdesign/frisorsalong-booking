@@ -101,8 +101,8 @@ const props = defineProps({
 });
 
 const emit = defineEmits<{
-  (e: 'close'): void;
-  (e: 'save', booking: BookingView): void;
+  close: [];
+  save: [booking: BookingView];
 }>();
 
 const editedBooking = ref<BookingView>({

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import { must } from '@/__tests__/must'
 import { mount } from '@vue/test-utils'
 import BookingEditModal from '../BookingEditModal.vue'
 import type { BookingView } from '@/types'
@@ -49,7 +50,7 @@ describe('BookingEditModal', () => {
   })
 
   it('shows an empty date when the start time is invalid', () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const wrapper = mount(BookingEditModal, {
       props: { isOpen: true, booking: booking({ startTime: 'not-a-date' }) },
     })
@@ -66,7 +67,7 @@ describe('BookingEditModal', () => {
     await wrapper.find('input').setValue('2024-07-02T12:15')
     await wrapper.find('textarea').setValue('Endret')
     const saveButton = wrapper.findAll('button').find((b) => b.text() === 'Lagre endringer')
-    await saveButton!.trigger('click')
+    await must(saveButton).trigger('click')
 
     expect(wrapper.emitted('save')).toEqual([
       [
@@ -84,13 +85,13 @@ describe('BookingEditModal', () => {
     const wrapper = mount(BookingEditModal, { props: { isOpen: true, booking: booking() } })
 
     const buttons = wrapper.findAll('button')
-    await buttons.find((b) => b.text() === 'Avbryt')!.trigger('click')
+    await must(buttons.find((b) => b.text() === 'Avbryt')).trigger('click')
     await wrapper.find('button[aria-label="Lukk"]').trigger('click')
 
     expect(wrapper.emitted('close')).toHaveLength(2)
   })
 
-  it('is a labelled modal dialog with labelled fields that closes on Escape', async () => {
+  it('is a labelled modal dialog with labelled fields that closes on Escape', () => {
     const wrapper = mount(BookingEditModal, { props: { isOpen: true, booking: booking() } })
     const dialog = wrapper.find('[role="dialog"]')
 

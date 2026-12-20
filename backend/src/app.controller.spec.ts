@@ -44,8 +44,8 @@ describe("AppController", () => {
 
   describe("docs", () => {
     it('should have a docs endpoint that redirects', () => {
-      appController.getDocs();
-      // getDocs() returns void (redirect) — no return value to assert
+      // The @Redirect decorator does the work; the handler itself returns nothing.
+      expect(appController.getDocs()).toBeUndefined();
     });
   });
 

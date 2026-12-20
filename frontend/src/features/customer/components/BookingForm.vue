@@ -107,14 +107,14 @@ const calculateWaitTime = computed(() => {
 
   // Base wait time from current queue
   const queueWaitTime = displayStore.waitingSlots.reduce((total, slot) => {
-    return total + (slot.estimatedTime || 0)
+    return total + (slot.estimatedTime ?? 0)
   }, 0)
 
   // Add selected service duration
   return queueWaitTime + selectedService.value.duration
 })
 
-const handleSubmit = async () => {
+const handleSubmit = () => {
   if (!selectedService.value || !firstName.value) return
 
   // Set pending booking and navigate to payment

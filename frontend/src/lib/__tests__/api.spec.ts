@@ -12,7 +12,7 @@ vi.mock('@/router', () => ({
   default: { currentRoute: { value: { meta: {} } }, push: vi.fn() },
 }))
 
-type MockRouter = { currentRoute: { value: { meta: { admin?: boolean } } }; push: ReturnType<typeof vi.fn> }
+interface MockRouter { currentRoute: { value: { meta: { admin?: boolean } } }; push: ReturnType<typeof vi.fn> }
 const mockRouter = router as unknown as MockRouter
 
 const respond = (config: InternalAxiosRequestConfig, status: number, data: unknown = {}): AxiosResponse => ({

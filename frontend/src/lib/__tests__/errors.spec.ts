@@ -38,7 +38,7 @@ describe('extractErrorMessage', () => {
 
   it('falls back when the response has no message', () => {
     expect(extractErrorMessage(axiosError(500, {}), FALLBACK)).toBe(FALLBACK)
-    expect(extractErrorMessage(axiosError(500, undefined), FALLBACK)).toBe(FALLBACK)
+    expect(extractErrorMessage(axiosError(500, null), FALLBACK)).toBe(FALLBACK)
   })
 
   it('falls back instead of using axios English text for network errors', () => {

@@ -110,6 +110,19 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
+
+/** name@domain.tld, without spaces: a plain check with no backtracking regex. */
+const looksLikeEmail = (value: string): boolean => {
+  const at = value.indexOf("@");
+  const dot = value.lastIndexOf(".");
+  return (
+    !/\s/.test(value) &&
+    at > 0 &&
+    at === value.lastIndexOf("@") &&
+    dot > at + 1 &&
+    dot < value.length - 1
+  );
+};
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { storeToRefs } from "pinia";
@@ -131,7 +144,7 @@ const validateForm = () => {
   if (!email.value) {
     emailError.value = "E-postadresse er påkrevd";
     isValid = false;
-  } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value)) {
+  } else if (!looksLikeEmail(email.value)) {
     emailError.value = "Vennligst skriv inn en gyldig e-postadresse";
     isValid = false;
   }

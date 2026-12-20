@@ -27,7 +27,7 @@ describe("BookingsModule", () => {
           const name: string = item.name;
           return name;
         }
-        if (item && typeof item === "object" && "name" in item) {
+        if (typeof item === "object" && "name" in item) {
           const nameValue: unknown = (item as Record<string, unknown>).name;
           return typeof nameValue === 'string' ? nameValue : null;
         }

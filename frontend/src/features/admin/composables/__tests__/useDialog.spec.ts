@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
+import { must } from '@/__tests__/must'
 import { mount } from '@vue/test-utils'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { useDialog } from '../useDialog'
@@ -88,7 +89,7 @@ describe('useDialog', () => {
 
   it('wraps Tab from the last control to the first and Shift+Tab back', async () => {
     const wrapper = await openDialog(['first', 'middle', 'last'])
-    const byId = (id: string) => document.getElementById(id) as HTMLElement
+    const byId = (id: string) => must(document.getElementById(id))
 
     // Shift+Tab on the panel itself goes to the last control
     expect(press('Tab', { shiftKey: true }).defaultPrevented).toBe(true)

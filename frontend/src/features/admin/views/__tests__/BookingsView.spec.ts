@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { must } from '@/__tests__/must'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import BookingsView from '../BookingsView.vue'
@@ -39,8 +40,8 @@ describe('BookingsView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'log').mockImplementation(() => undefined)
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
   })
 
   afterEach(() => {
@@ -126,7 +127,7 @@ describe('BookingsView', () => {
     vi.mocked(bookingStore.completeBooking).mockResolvedValue(true)
     vi.mocked(bookingStore.cancelBooking).mockResolvedValue(true)
     const tableButton = (label: string) =>
-      wrapper.find('table').findAll('button').filter((b) => b.text() === label)[0]
+      must(wrapper.find('table').findAll('button').find((b) => b.text() === label))
 
     await tableButton('Bekreft').trigger('click')
     await tableButton('Fullfør').trigger('click')

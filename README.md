@@ -84,6 +84,7 @@ horizontal scrolling and zero axe-core accessibility violations.
 ## Quick start (Docker)
 
 ```bash
+cp .env.example .env                         # then set the passwords and secrets in .env
 docker compose up --build                    # Postgres, API and app
 docker compose run --rm backend pnpm seed    # demo services, staff, bookings and orders
 ```
@@ -91,11 +92,11 @@ docker compose run --rm backend pnpm seed    # demo services, staff, bookings an
 | | URL |
 | --- | --- |
 | App | http://localhost:8080 |
-| Admin | http://localhost:8080/admin (`admin@frisorsalong-booking.local` / `Admin123!`) |
+| Admin | http://localhost:8080/admin (`ADMIN_EMAIL` / `ADMIN_PASSWORD` from your `.env`) |
 | API docs | http://localhost:3000/api-docs |
 
 The demo uses the fake payment provider: any phone number ending in `00000000` is declined.
-These defaults are for local use only; override them in a root `.env` file.
+The containers run as non-root users. Compose refuses to start until the secrets in `.env` are set.
 
 ## Local development
 

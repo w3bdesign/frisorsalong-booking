@@ -9,19 +9,19 @@ import {
 export class CreateBookingDto {
   @IsNotEmpty()
   @IsUUID()
-  customerId: string;
+  customerId!: string;
 
   @IsNotEmpty()
   @IsUUID()
-  employeeId: string;
+  employeeId!: string;
 
   @IsNotEmpty()
   @IsUUID()
-  serviceId: string;
+  serviceId!: string;
 
   @IsNotEmpty()
   @IsDateString()
-  startTime: string;
+  startTime!: string;
 
   @IsOptional()
   @IsString()

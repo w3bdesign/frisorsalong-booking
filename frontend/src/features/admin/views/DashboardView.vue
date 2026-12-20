@@ -262,7 +262,7 @@ function formatDateTime(dateString: string): string {
 }
 
 const handleRefresh = () => {
-  bookingStore.fetchDashboardStats(true);
+  void bookingStore.fetchDashboardStats(true);
 };
 
 const handleView = (booking: BookingView) => {
@@ -276,6 +276,6 @@ const closeModal = () => {
 };
 
 onMounted(() => {
-  bookingStore.fetchDashboardStats();
+  void bookingStore.fetchDashboardStats();
 });
 </script>

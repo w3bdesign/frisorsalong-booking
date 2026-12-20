@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { must } from '@/__tests__/must'
 import { mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { createRouter, createWebHistory } from 'vue-router';
@@ -167,8 +168,8 @@ describe("DashboardView", () => {
     const wrapper = await mountComponent();
 
     const buttons = wrapper.findAll("button");
-    await buttons.find((b) => b.text() === "Se alle bestillinger")!.trigger("click");
-    await buttons.find((b) => b.text() === "Se fullførte bestillinger")!.trigger("click");
+    await must(buttons.find((b) => b.text() === "Se alle bestillinger")).trigger("click");
+    await must(buttons.find((b) => b.text() === "Se fullførte bestillinger")).trigger("click");
 
     expect(push).toHaveBeenNthCalledWith(1, { name: "admin-bookings" });
     expect(push).toHaveBeenNthCalledWith(2, { name: "admin-orders" });
@@ -217,7 +218,7 @@ describe("DashboardView", () => {
   });
 
   it("shows booking rows with formatted dates and a fallback for invalid dates", async () => {
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     mockStore.bookings = [booking(), booking({ id: "2", startTime: "not-a-date" })];
     const wrapper = await mountComponent();
 

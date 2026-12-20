@@ -130,8 +130,8 @@ describe('Bookings Store', () => {
     })
 
     it('marks the store as loading while the request is pending', async () => {
-      let resolve: (value: unknown) => void = () => {}
-      mockGet.mockReturnValue(new Promise((r) => (resolve = r)) as ReturnType<typeof api.get>)
+      let resolve: (value: unknown) => void = vi.fn()
+      mockGet.mockReturnValue(new Promise((r) => (resolve = r)))
       const store = useBookingStore()
 
       const pending = store.fetchDashboardStats()

@@ -153,8 +153,7 @@ describe('EmployeesService', () => {
       const result = await ctx.service.create(createEmployeeDto);
 
       expect(result.employee).toBeDefined();
-      expect(result.temporaryPassword).toBeDefined();
-      expect(result.temporaryPassword.length).toBe(8);
+      expect(result.temporaryPassword).toHaveLength(8);
       expect(bcrypt.hash).toHaveBeenCalledWith(expect.any(String), 10);
       expect(ctx.userRepository.findOne).toHaveBeenCalledWith({
         where: { email: createEmployeeDto.email },
@@ -222,8 +221,7 @@ describe('EmployeesService', () => {
       const result = await ctx.service.resetPassword('employee-1');
 
       expect(result).toBeDefined();
-      expect(result.temporaryPassword).toBeDefined();
-      expect(result.temporaryPassword.length).toBe(8);
+      expect(result.temporaryPassword).toHaveLength(8);
       expect(bcrypt.hash).toHaveBeenCalledWith(expect.any(String), 10);
       expect(ctx.userRepository.update).toHaveBeenCalledWith(
         mockEmployee.user.id,

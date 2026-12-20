@@ -202,8 +202,8 @@ describe('createSampleOrders', () => {
     let consoleErrorSpy: jest.SpyInstance;
 
     beforeEach(() => {
-      jest.spyOn(console, 'log').mockImplementation(() => {});
-      consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+      jest.spyOn(console, 'log').mockImplementation(() => undefined);
+      consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     });
 
     afterEach(() => {

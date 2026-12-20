@@ -14,28 +14,26 @@ export const SUPPORTED_PAYMENT_PROVIDERS = ["fake"] as const;
 export function createPaymentProvider(config: ConfigService): PaymentProvider {
   const name = config.get<string>("PAYMENT_PROVIDER") ?? "fake";
 
-  switch (name) {
-    case "fake": {
-      const isProduction = config.get<string>("NODE_ENV") === "production";
-      if (isProduction && config.get<string>("PAYMENT_ALLOW_FAKE") !== "true") {
-        throw new Error(
-          'PAYMENT_PROVIDER is "fake" in production. Configure a real provider, or set PAYMENT_ALLOW_FAKE=true for a demo deployment.',
-        );
-      }
-      const secret = config.get<string>("FAKE_PAYMENT_WEBHOOK_SECRET");
-      if (isProduction && !secret) {
-        throw new Error(
-          "FAKE_PAYMENT_WEBHOOK_SECRET must be set when the fake provider runs in production.",
-        );
-      }
-      if (secret === "") {
-        throw new Error("FAKE_PAYMENT_WEBHOOK_SECRET must not be empty.");
-      }
-      return new FakePaymentProvider(secret ?? "fake-webhook-secret");
-    }
-    default:
-      throw new Error(
-        `Unknown PAYMENT_PROVIDER "${name}". Supported: ${SUPPORTED_PAYMENT_PROVIDERS.join(", ")}.`,
-      );
+  // One branch per provider; add Stripe or Vipps here.
+  if (name !== "fake") {
+    throw new Error(
+      `Unknown PAYMENT_PROVIDER "${name}". Supported: ${SUPPORTED_PAYMENT_PROVIDERS.join(", ")}.`,
+    );
   }
+  const isProduction = config.get<string>("NODE_ENV") === "production";
+  if (isProduction && config.get<string>("PAYMENT_ALLOW_FAKE") !== "true") {
+    throw new Error(
+      'PAYMENT_PROVIDER is "fake" in production. Configure a real provider, or set PAYMENT_ALLOW_FAKE=true for a demo deployment.',
+    );
+  }
+  const secret = config.get<string>("FAKE_PAYMENT_WEBHOOK_SECRET");
+  if (isProduction && !secret) {
+    throw new Error(
+      "FAKE_PAYMENT_WEBHOOK_SECRET must be set when the fake provider runs in production.",
+    );
+  }
+  if (secret === "") {
+    throw new Error("FAKE_PAYMENT_WEBHOOK_SECRET must not be empty.");
+  }
+  return new FakePaymentProvider(secret ?? "fake-webhook-secret");
 }

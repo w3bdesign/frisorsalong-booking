@@ -35,7 +35,7 @@ const employee = (id: string, isActive = true): Employee => ({
 
 /** Returns a promise and a resolver so the in-flight loading state can be asserted. */
 const deferred = <T>() => {
-  let resolve: (value: T) => void = () => {}
+  let resolve: (value: T) => void = () => undefined
   const promise = new Promise<T>((r) => (resolve = r))
   return { promise, resolve }
 }
@@ -60,7 +60,7 @@ describe('Employees Store', () => {
   describe('fetchEmployees', () => {
     it('loads employees and toggles loading', async () => {
       const { promise, resolve } = deferred<{ data: Employee[] }>()
-      mockGet.mockReturnValue(promise as ReturnType<typeof api.get>)
+      mockGet.mockReturnValue(promise)
       const store = useEmployeesStore()
       store.error = 'gammel feil'
 

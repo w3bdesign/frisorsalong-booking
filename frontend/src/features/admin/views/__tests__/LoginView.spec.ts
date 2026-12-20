@@ -62,9 +62,9 @@ describe('LoginView', () => {
 
   it('stays on the page when login fails and shows the store error', async () => {
     const { wrapper, authStore } = mountLogin()
-    vi.mocked(authStore.login).mockImplementation(async () => {
+    vi.mocked(authStore.login).mockImplementation(() => {
       authStore.error = 'Feil e-postadresse eller passord'
-      return false
+      return Promise.resolve(false)
     })
 
     await wrapper.find('#email').setValue('admin@example.com')

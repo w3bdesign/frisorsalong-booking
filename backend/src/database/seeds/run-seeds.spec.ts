@@ -204,8 +204,8 @@ describe("runSeedCli", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.spyOn(console, "log").mockImplementation(() => {});
-    consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
+    consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
     exit = jest.spyOn(process, "exit").mockImplementation(() => undefined as never);
     jest.mocked(createAdminUser).mockResolvedValue(undefined);
     jest.mocked(createInitialData).mockResolvedValue(undefined);

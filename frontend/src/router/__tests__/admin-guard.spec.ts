@@ -7,7 +7,7 @@ import { adminGuard } from '../admin-guard'
 vi.mock('@/lib/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 
 const route = (meta: RouteMeta): RouteLocationNormalized =>
-  ({ meta, path: '/x', name: 'x', params: {}, query: {}, hash: '', fullPath: '/x', matched: [], redirectedFrom: undefined }) as RouteLocationNormalized
+  ({ meta, path: '/x', name: 'x', params: {}, query: {}, hash: '', fullPath: '/x', matched: [], redirectedFrom: undefined })
 
 type Role = 'admin' | 'employee'
 const user = (role: Role) => ({ id: '1', email: 'a@b.no', firstName: 'A', lastName: 'B', role })
