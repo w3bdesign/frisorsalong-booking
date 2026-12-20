@@ -64,7 +64,7 @@ describe('createSampleOrders', () => {
   const expectOrderCreationSuccess = () => {
     expect(mockBookingRepository.find).toHaveBeenCalledWith({
       where: { status: BookingStatus.CONFIRMED },
-      relations: ['customer', 'employee', 'service'],
+      relations: { customer: true, employee: true, service: true },
     });
     expect(mockOrderRepository.create).toHaveBeenCalled();
     expect(mockOrderRepository.save).toHaveBeenCalled();
@@ -196,5 +196,45 @@ describe('createSampleOrders', () => {
     await createSampleOrders(mockDataSource);
 
     expect(mockOrderRepository.create).toHaveBeenCalledTimes(20);
+  });
+
+  describe('error message extraction', () => {
+    let consoleErrorSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+      jest.spyOn(console, 'log').mockImplementation(() => {});
+      consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('should log string rejections as-is', async () => {
+      const fixture = createTestFixture([createMockBooking('1')]);
+      fixture.setupMocks();
+      mockBookingRepository.save = jest.fn().mockRejectedValue('lock timeout');
+
+      await createSampleOrders(mockDataSource);
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        'Failed to update status for booking booking1:',
+        'lock timeout',
+      );
+    });
+
+    it('should log unknown rejections as "Unknown error"', async () => {
+      const fixture = createTestFixture([createMockBooking('1')]);
+      fixture.setupMocks();
+      mockOrderRepository.save = jest.fn().mockRejectedValue({ code: 'E_UNKNOWN' });
+
+      await expect(createSampleOrders(mockDataSource)).rejects.toThrow(
+        'No orders were created successfully',
+      );
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        'Error processing booking booking1:',
+        'Unknown error',
+      );
+    });
   });
 });

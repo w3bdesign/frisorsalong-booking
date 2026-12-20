@@ -27,6 +27,15 @@ describe('User Entity', () => {
       expect(user.password).toBe('hashed_password');
     });
 
+    it('should not hash a password that is already a bcrypt hash', async () => {
+      const existingHash = '$2b$10$' + 'a'.repeat(53);
+      user.password = existingHash;
+      await user.hashPassword();
+
+      expect(bcrypt.hash).not.toHaveBeenCalled();
+      expect(user.password).toBe(existingHash);
+    });
+
     it('should not hash the password if it has not been modified', async () => {
       user.password = undefined;
       await user.hashPassword();

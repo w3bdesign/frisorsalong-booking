@@ -1,182 +1,49 @@
-# TODO
+# Roadmap
 
-## General
+Already in place:
+- Walk-in booking with online payment through a provider seam (fake provider). Bookings are confirmed only when the payment is captured.
+- A waiting-queue TV display.
+- Admin panel for bookings, orders and employees, with role-based access (customer / employee / admin). Admin pages are staff-only on both client and server.
+- Availability checks for scheduled bookings: working hours, and no overlap with the employee's other bookings.
+- bcrypt password hashing, class-validator input validation, Swagger docs.
+- Accessibility: 0 axe-core violations on all pages and modals, with layouts for phone, iPad and desktop.
+- 100% test coverage (backend and frontend), end-to-end tests against PostgreSQL, CI, and a Docker Compose stack.
 
--   Thorough security review
--   Scalability assessment
--   Comprehensive testing implementation
--   Automated deployment with CI/CD pipeline
--   Application monitoring and logging
+## Booking
 
-## Customer-Facing Features
+- Make double-booking prevention race-safe. Today two simultaneous requests can both pass the availability check; a database exclusion constraint or a transaction with locking would close that.
+- Let customers view, change or cancel their own bookings. This needs ownership checks first; booking routes are staff-only today.
 
-- Appointment Booking
+## Staff
 
-  - Implement logic to prevent double-booking conflicts.
+- Employee schedule view, and availability / blocked-time settings in the UI (availability exists in the data model only).
+- Service management in the admin panel: add or edit services, prices and durations.
+- Reports with export: bookings, revenue and per-employee performance.
 
-- Booking Management
+## Payments
 
-  - Allow customers to view, modify, or cancel their bookings.
+- A real provider: Stripe or Vipps, behind the existing `PaymentProvider` interface (see `DOCS/PAYMENTS.md`).
+- Idempotency keys on `POST /api/payments`.
+- Expiry of abandoned `awaiting_payment` bookings.
+- Create the walk-in booking and its payment in one transaction. Today a failed payment insert leaves the booking and its temporary customer behind.
+- Look up webhooks by our `paymentId` as well as the provider reference.
+- Refunds in the admin panel.
 
-## Employee Features
+## Security
 
-- Employee Login
+- JWT refresh tokens.
+- Rate limiting on auth and public endpoints (today only the shop's daily booking limit exists).
+- Audit log of admin actions.
 
-  - Develop login functionality for employees.
+## Accessibility and design
 
-- Schedule Management
+- Trap Tab focus inside admin modals; they are `aria-modal` and close on Escape, but Tab can leave them.
+- Return focus to the "Tilbakestill passord" button after the password modal closes. The employees table re-renders while loading, so the button is gone.
+- Run Impeccable's full design pass (`/impeccable init`, then critique and polish) and record the design system in `DESIGN.md`.
 
-  - Create an interface for employees to view and manage their schedules.
+## Operations
 
-- Availability Settings
-  - Allow employees to set their availability and block out times.
-
-## Admin Features
-
-- User Management
-
-  - Implement functionality to add, modify, or remove employee accounts.
-
-- Reporting
-
-  - Create reporting tools to generate and export reports on bookings, revenue, and employee performance.
-
-- Service Management
-  - Develop functionality to add or update services, including pricing and duration.
-
-## Security Enhancements
-
-- Authentication and Authorization
-    - Implement bcrypt for password hashing.
-    - Implement JWT refresh tokens for secure API access.
-    - Implement role-based access control (RBAC) to restrict resources based on user roles.
-- Input Validation
-    - Use class-validator to sanitize and validate all user inputs.
-    - Prevent SQL injection and XSS attacks.
-- Data Protection
-    - Encrypt sensitive data at rest and in transit using HTTPS with TLS.
-- Rate Limiting
-    - Implement rate limiting to protect against brute-force attacks.
-- Audit Logging
-    - Maintain logs of critical actions for auditing purposes.
-
-## Scalability Improvements
-
-- Stateless Backend
-    - Design the backend to be stateless to facilitate horizontal scaling.
-- Load Balancing
-    - Use a load balancer to distribute traffic across multiple server instances.
-- Caching
-    - Implement caching for frequent read operations using Redis.
-- Database Optimization
-    - Use indexing and query optimization techniques.
-    - Consider read replicas for PostgreSQL.
-- Asynchronous Processing
-    - Use message queues (e.g., RabbitMQ) for background tasks like sending notifications.
-
-## Testing Improvements
-
-- Unit Tests
-    - Write comprehensive unit tests for all services, controllers, guards, and pipes.
-- Integration Tests
-    - Implement integration tests for API endpoints and database operations.
-- End-to-End Tests
-    - Create end-to-end tests for critical user flows using Cypress.
-
-## Deployment Automation
-
-- CI/CD Pipeline
-    - Set up a CI/CD pipeline using GitHub Actions or similar.
-    - Automate building, testing, and deployment processes.
-- Infrastructure as Code (IaC)
-    - Use Terraform or similar to manage infrastructure.
-
-## Monitoring and Logging
-
-- Application Monitoring
-    - Use tools like Prometheus and Grafana to monitor application performance.
-- Error Tracking
-    - Implement Sentry or similar for error logging.
-- Health Checks
-    - Set up endpoint and infrastructure health checks.
-
-## Existing Issues
-
-- Address the CRITICAL issues listed in ISSUES.md
-
-## Customer-Facing Features
-
-- Appointment Booking
-
-  - Develop the appointment booking interface.
-  - Implement logic to prevent double-booking conflicts.
-
-- Booking Management
-
-  - Allow customers to view, modify, or cancel their bookings.
-
-## Employee Features
-
-- Employee Login
-
-  - Develop login functionality for employees.
-
-- Schedule Management
-
-  - Create an interface for employees to view and manage their schedules.
-
-- Availability Settings
-  - Allow employees to set their availability and block out times.
-
-## Admin Features
-
-- User Management
-
-  - Implement functionality to add, modify, or remove employee accounts.
-
-- Reporting
-
-  - Create reporting tools to generate and export reports on bookings, revenue, and employee performance.
-
-- Service Management
-  - Develop functionality to add or update services, including pricing and duration.
-
-## Non-Functional Requirements (can be implemented in the future, not important)
-
-- Scalability
-
-  - Ensure the system can handle increased load and scale appropriately.
-
-- Performance
-
-  - Optimize the system for fast load times and responsive interactions.
-
-- Security
-
-  - Implement robust authentication and authorization mechanisms.
-  - Protect user data and ensure compliance with data protection regulations.
-
-- Reliability
-
-  - Ensure high availability and fault tolerance.
-
-## Deployment Plan
-
-- Development Environment
-
-  - Set up local development environments with hot-reloading for rapid development.
-
-- Testing/Staging Environment
-
-  - Mirror production environment for testing features before release.
-
-- Production Environment
-
-  - Set up live environment with robust monitoring and backup strategies.
-
-- CI/CD Pipeline
-
-  - Automate code building, testing, and deployment using CI/CD tools.
-
-- Monitoring and Logging
-  - Implement application monitoring, error tracking, and health checks.
+- A readiness check that includes the database (e.g. `@nestjs/terminus`). `/api/health` only reports that the process is up.
+- Error tracking (e.g. Sentry).
+- Automated deployment from CI.
+- Redis caching for frequent reads. `REDIS_*` and `CACHE_TTL` in `backend/.env.example` are unused placeholders until then.

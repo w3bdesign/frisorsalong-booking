@@ -1,7 +1,8 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, Logger, UnauthorizedException } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { Test, TestingModule } from '@nestjs/testing';
+import { Observable, of } from 'rxjs';
 
 describe('JwtAuthGuard', () => {
   let guard: JwtAuthGuard;
@@ -43,6 +44,10 @@ describe('JwtAuthGuard', () => {
     }).compile();
 
     guard = module.get<JwtAuthGuard>(JwtAuthGuard);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   describe('canActivate', () => {
@@ -93,6 +98,55 @@ describe('JwtAuthGuard', () => {
 
       expect(result).toBe(true);
       expect(superCanActivateSpy).toHaveBeenCalledWith(context);
+    });
+
+    it('should pass through an Observable result from passport', () => {
+      const context = createMockContext({
+        headers: { authorization: 'Bearer valid-token' }
+      });
+      const observable = of(true);
+      jest
+        .spyOn(AuthGuard('jwt').prototype, 'canActivate')
+        .mockImplementation(() => observable);
+
+      const result = guard.canActivate(context);
+
+      expect(result).toBe(observable);
+      expect(result).toBeInstanceOf(Observable);
+    });
+
+    it('should pass through a Promise result from passport', async () => {
+      const context = createMockContext({
+        headers: { authorization: 'Bearer valid-token' }
+      });
+      const promise = Promise.resolve(true);
+      jest
+        .spyOn(AuthGuard('jwt').prototype, 'canActivate')
+        .mockImplementation(() => promise);
+
+      const result = guard.canActivate(context);
+
+      expect(result).toBe(promise);
+      await expect(result).resolves.toBe(true);
+    });
+
+    it('should convert a synchronous passport failure into UnauthorizedException', () => {
+      const context = createMockContext({
+        headers: { authorization: 'Bearer valid-token' }
+      });
+      jest
+        .spyOn(AuthGuard('jwt').prototype, 'canActivate')
+        .mockImplementation(() => {
+          throw new Error('strategy exploded');
+        });
+      const loggerSpy = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      expect(() => guard.canActivate(context)).toThrow(
+        new UnauthorizedException('Authentication failed'),
+      );
+      expect(loggerSpy).toHaveBeenCalledWith('Error in canActivate:', expect.any(Error));
     });
   });
 

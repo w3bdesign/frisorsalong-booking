@@ -15,6 +15,13 @@ module.exports = {
     '!**/node_modules/**',
     '!**/dist/**',
     '!**/coverage/**',
+    // Files with no executable logic: barrel re-exports and type-only interfaces
+    '!**/index.ts',
+    '!auth/interfaces/auth.interface.ts',
+    '!database/seeds/seeder.interface.ts',
+    // One-line process entry points; their logic is in bootstrap.ts / run-seeds.ts
+    '!main.ts',
+    '!database/seeds/seed.ts',
   ],
   coverageDirectory: '../coverage',
   coverageReporters: ['text', 'lcov', 'clover'],
@@ -23,11 +30,12 @@ module.exports = {
     '^src/(.*)$': '<rootDir>/$1',
   },
   coverageThreshold: {
+    // Every file must stay fully covered; CI fails otherwise.
     global: {
-      branches: 75,
-      functions: 80,
-      lines: 80,
-      statements: 80
-    }
+      branches: 100,
+      functions: 100,
+      lines: 100,
+      statements: 100,
+    },
   }
 };

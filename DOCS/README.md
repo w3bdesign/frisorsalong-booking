@@ -10,10 +10,9 @@ and administrators to oversee all operations.
 ## Project Structure
 
 ```text
-├── backend/               # NestJS backend application
-├── frontend/             # Vue 3 frontend application
-├── docs/                 # Project documentation
-└── architecture/         # System architecture and planning
+├── backend/    # NestJS API
+├── frontend/   # Vue 3 app (customer pages, TV display and admin panel)
+└── DOCS/       # Documentation, including PAYMENTS.md
 ```
 
 ## Technology Stack

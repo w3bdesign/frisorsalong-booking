@@ -342,4 +342,57 @@ describe("createSampleBookings", () => {
       );
     }
   });
+
+  it("should throw error when no services exist", async () => {
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue({
+      id: "employee-1",
+    });
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue([]);
+
+    await expect(
+      createSampleBookings(mockDataSource as DataSource)
+    ).rejects.toThrow("No services found. Please run initial data seed first.");
+    expect(mockUserRepository.save).not.toHaveBeenCalled();
+  });
+
+  it("should cancel future bookings between now and the start time, without notes", async () => {
+    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue({
+      id: "employee-1",
+    });
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
+    (faker.helpers.arrayElement as jest.Mock)
+      .mockReturnValueOnce(mockServices[0])
+      .mockReturnValue({ id: "customer-1" });
+    (faker.helpers.maybe as jest.Mock).mockReturnValue(undefined);
+    Math.random = jest.fn().mockReturnValue(0.95);
+
+    const futureStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    const cancelDate = new Date(Date.now() + 60 * 1000);
+    const mockDateBetween = faker.date.between as jest.Mock;
+    mockDateBetween.mockReset();
+    mockDateBetween.mockImplementation(({ to }: { from: Date; to: Date }) =>
+      to.getTime() === futureStart.getTime() ? cancelDate : futureStart
+    );
+
+    const result = await createSampleBookings(mockDataSource as DataSource);
+
+    const saveCalls = (mockBookingRepository.save as jest.Mock).mock
+      .calls as [Partial<Booking>[]][];
+    const savedBookings = saveCalls[0][0];
+    expect(savedBookings[0]).toEqual(
+      expect.objectContaining({
+        status: BookingStatus.CANCELLED,
+        startTime: futureStart,
+        cancelledAt: cancelDate,
+        notes: undefined,
+        reminderSent: false,
+      })
+    );
+    const cancellationCall = mockDateBetween.mock.calls.find(
+      ([range]: [{ from: Date; to: Date }]) => range.to === futureStart
+    ) as [{ from: Date; to: Date }] | undefined;
+    expect(cancellationCall?.[0].from.getTime()).toBeLessThan(futureStart.getTime());
+    expect(result).toEqual({ total: 20, confirmed: 0, pending: 0, cancelled: 20 });
+  });
 });

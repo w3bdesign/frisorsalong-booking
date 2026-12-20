@@ -5,6 +5,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import { JwtStrategy } from './jwt.strategy';
 import { User, UserRole } from '../../users/entities/user.entity';
 import { Request } from 'express';
+import { ExtractJwt } from 'passport-jwt';
 
 interface JwtPayload {
   sub: string;
@@ -96,7 +97,7 @@ describe('JwtStrategy', () => {
 
       expect(mockUsersRepository.findOne).toHaveBeenCalledWith({
         where: { id: mockPayload.sub },
-        select: ['id', 'email', 'firstName', 'lastName', 'role'],
+        select: { id: true, email: true, firstName: true, lastName: true, role: true },
       });
     });
 
@@ -109,7 +110,7 @@ describe('JwtStrategy', () => {
 
       expect(mockUsersRepository.findOne).toHaveBeenCalledWith({
         where: { id: mockPayload.sub },
-        select: ['id', 'email', 'firstName', 'lastName', 'role'],
+        select: { id: true, email: true, firstName: true, lastName: true, role: true },
       });
     });
 
@@ -146,11 +147,59 @@ describe('JwtStrategy', () => {
 
       expect(mockUsersRepository.findOne).toHaveBeenCalledWith({
         where: { id: mockPayload.sub },
-        select: ['id', 'email', 'firstName', 'lastName', 'role'],
+        select: { id: true, email: true, firstName: true, lastName: true, role: true },
       });
 
       // Restore console.error
       consoleErrorSpy.mockRestore();
+    });
+
+    it('should throw UnauthorizedException when the stored user is incomplete', async () => {
+      mockUsersRepository.findOne.mockResolvedValue({ ...mockUser, firstName: undefined });
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(strategy.validate(mockRequest, mockPayload))
+        .rejects
+        .toThrow(new UnauthorizedException('Invalid user data'));
+
+      consoleErrorSpy.mockRestore();
+    });
+
+    it('should use a generic message when a non-Error value is thrown', async () => {
+      mockUsersRepository.findOne.mockRejectedValue('connection reset');
+      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      await expect(strategy.validate(mockRequest, mockPayload))
+        .rejects
+        .toThrow(new UnauthorizedException('Token validation failed'));
+
+      consoleErrorSpy.mockRestore();
+    });
+  });
+
+  describe('constructor', () => {
+    const usersRepository = mockUsersRepository as never;
+
+    it('should refuse to start without JWT_SECRET', () => {
+      const config = { get: () => undefined } as unknown as ConfigService;
+
+      expect(() => new JwtStrategy(config, usersRepository)).toThrow(
+        'JWT_SECRET is not configured',
+      );
+    });
+
+    it('should refuse to start when the bearer token extractor cannot be created', () => {
+      const extractorSpy = jest
+        .spyOn(ExtractJwt, 'fromAuthHeaderAsBearerToken')
+        .mockReturnValue(undefined as never);
+
+      try {
+        expect(() => new JwtStrategy(mockConfigService as unknown as ConfigService, usersRepository)).toThrow(
+          'Failed to initialize JWT extractor',
+        );
+      } finally {
+        extractorSpy.mockRestore();
+      }
     });
   });
 });

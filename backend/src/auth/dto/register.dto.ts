@@ -3,10 +3,7 @@ import {
   IsEmail,
   IsString,
   MinLength,
-  IsEnum,
-  IsOptional,
 } from "class-validator";
-import { UserRole } from "../../users/entities/user.entity";
 
 export class RegisterDto {
   @ApiProperty({
@@ -37,14 +34,4 @@ export class RegisterDto {
   })
   @IsString()
   lastName: string;
-
-  @ApiProperty({
-    enum: UserRole,
-    example: UserRole.CUSTOMER,
-    description: "User role",
-    default: UserRole.CUSTOMER,
-  })
-  @IsEnum(UserRole)
-  @IsOptional()
-  role?: UserRole = UserRole.CUSTOMER;
 }

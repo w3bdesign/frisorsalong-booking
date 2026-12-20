@@ -1,4 +1,5 @@
 import { ExecutionContext, Type } from "@nestjs/common";
+import { ROUTE_ARGS_METADATA } from "@nestjs/common/constants";
 import { GetUser } from "./get-user.decorator";
 import { User, UserRole } from "../../users/entities/user.entity";
 import { Request } from "express";
@@ -27,14 +28,19 @@ describe("GetUser", () => {
     },
   };
 
-  // Extract the factory function from the decorator
-  const decoratorFunction = (
-    data: unknown,
-    ctx: ExecutionContext
-  ): User | undefined => {
-    const request = ctx.switchToHttp().getRequest<RequestWithUser>();
-    return request.user;
-  };
+  // Read the real factory Nest registered for the decorator
+  type DecoratorFactory = (data: unknown, ctx: ExecutionContext) => User;
+  const decoratorFunction: DecoratorFactory = (() => {
+    class TestController {
+      handler(@GetUser() _user: User): void {}
+    }
+    const args = Reflect.getMetadata(
+      ROUTE_ARGS_METADATA,
+      TestController,
+      "handler",
+    ) as Record<string, { factory: DecoratorFactory }>;
+    return Object.values(args)[0].factory;
+  })();
 
   function createMockExecutionContext(
     request: Partial<RequestWithUser>
@@ -79,12 +85,12 @@ describe("GetUser", () => {
     expect(result).toEqual(mockUser);
   });
 
-  it("should handle missing user in request", () => {
+  it("should throw when the request has no user", () => {
     const mockContext = createMockExecutionContext({});
 
-    const result = decoratorFunction(undefined, mockContext);
-
-    expect(result).toBeUndefined();
+    expect(() => decoratorFunction(undefined, mockContext)).toThrow(
+      "User not found in request",
+    );
   });
 
   it("should ignore data parameter", () => {

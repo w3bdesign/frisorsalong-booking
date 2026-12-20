@@ -10,7 +10,7 @@ import * as bcrypt from "bcrypt";
 import { UsersService } from "../users/users.service";
 import { LoginDto, RegisterDto } from "./dto";
 import { AuthResponse, JwtPayload } from "./interfaces/auth.interface";
-import { User } from "../users/entities/user.entity";
+import { User, UserRole } from "../users/entities/user.entity";
 
 @Injectable()
 export class AuthService {
@@ -29,9 +29,11 @@ export class AuthService {
       }
 
       const hashedPassword = await bcrypt.hash(registerDto.password, 10);
+      // Self-registration always creates a customer; staff accounts are created by an admin.
       const user = await this.usersService.create({
         ...registerDto,
         password: hashedPassword,
+        role: UserRole.CUSTOMER,
       });
 
       const token = this.generateToken(user);

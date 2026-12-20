@@ -32,12 +32,17 @@ export class BookingsService {
     private readonly servicesService: ServicesService,
   ) {}
 
+  /**
+   * Creates a walk-in booking with the least busy active employee. The price is
+   * always taken from the service, never from the client. Walk-ins paid at the
+   * counter start as PENDING; the online payment flow passes AWAITING_PAYMENT.
+   */
   async createWalkIn(
     createWalkInBookingDto: CreateWalkInBookingDto,
     shop: ShopCode,
+    status: BookingStatus = BookingStatus.PENDING,
   ): Promise<Booking> {
-    const { serviceId, firstName, phoneNumber, isPaid } =
-      createWalkInBookingDto;
+    const { serviceId, firstName, phoneNumber } = createWalkInBookingDto;
 
     // Create temporary customer for walk-in
     const customer = await this.usersService.create({
@@ -64,7 +69,7 @@ export class BookingsService {
     const employeeBookings = await Promise.all(
       activeEmployees.map(async (emp) => ({
         employee: emp,
-        bookingCount: (await this.findByEmployee(emp.id)).length,
+        bookingCount: await this.countActiveToday(emp.id),
       })),
     );
 
@@ -86,11 +91,27 @@ export class BookingsService {
       endTime: endDate,
       notes: `Walk-in booking from ${shop.shopName}`,
       totalPrice: service.price,
-      status: isPaid ? BookingStatus.CONFIRMED : BookingStatus.PENDING,
+      status,
     });
 
     const saved: Booking = await this.bookingRepository.save(booking);
     return saved;
+  }
+
+  /** Today's bookings that are still in the queue, used to spread walk-ins across employees. */
+  private async countActiveToday(employeeId: string): Promise<number> {
+    const now = new Date();
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const endOfDay = new Date(startOfDay);
+    endOfDay.setDate(endOfDay.getDate() + 1);
+
+    return this.bookingRepository.count({
+      where: {
+        employee: { id: employeeId },
+        status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
+        startTime: Between(startOfDay, endOfDay),
+      },
+    });
   }
 
   async create(createBookingDto: CreateBookingDto): Promise<Booking> {
@@ -140,7 +161,7 @@ export class BookingsService {
   async findOne(id: string): Promise<Booking> {
     const booking: Booking | null = await this.bookingRepository.findOne({
       where: { id },
-      relations: ["customer", "employee", "employee.user", "service"],
+      relations: { customer: true, employee: { user: true }, service: true },
     });
 
     if (!booking) {
@@ -178,8 +199,11 @@ export class BookingsService {
       booking.endTime = endDate;
     }
 
-    // Update other fields
-    Object.assign(booking, updateBookingDto);
+    // Apply only the editable fields; startTime was handled above.
+    const { status, notes, cancellationReason } = updateBookingDto;
+    if (status !== undefined) booking.status = status;
+    if (notes !== undefined) booking.notes = notes;
+    if (cancellationReason !== undefined) booking.cancellationReason = cancellationReason;
 
     const saved: Booking = await this.bookingRepository.save(booking);
     return saved;
@@ -198,7 +222,7 @@ export class BookingsService {
   async findByCustomer(customerId: string): Promise<Booking[]> {
     const bookings: Booking[] = await this.bookingRepository.find({
       where: { customer: { id: customerId } },
-      relations: ["customer", "employee", "employee.user", "service"],
+      relations: { customer: true, employee: { user: true }, service: true },
       order: { startTime: "DESC" },
     });
     return bookings;
@@ -207,7 +231,7 @@ export class BookingsService {
   async findByEmployee(employeeId: string): Promise<Booking[]> {
     const bookings: Booking[] = await this.bookingRepository.find({
       where: { employee: { id: employeeId } },
-      relations: ["customer", "employee", "employee.user", "service"],
+      relations: { customer: true, employee: { user: true }, service: true },
       order: { startTime: "DESC" },
     });
     return bookings;
@@ -227,7 +251,7 @@ export class BookingsService {
         startTime: MoreThan(startOfDay),
         status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
       },
-      relations: ["customer", "employee", "employee.user", "service"],
+      relations: { customer: true, employee: { user: true }, service: true },
       order: { startTime: "ASC" },
     });
 
@@ -237,7 +261,7 @@ export class BookingsService {
         "No bookings found. Checking all bookings for debugging...",
       );
       const allBookings: Booking[] = await this.bookingRepository.find({
-        relations: ["customer", "employee", "employee.user", "service"],
+        relations: { customer: true, employee: { user: true }, service: true },
       });
       this.logger.debug(`Total bookings in database: ${allBookings.length}`);
       this.logger.debug("Sample booking dates:");
@@ -266,7 +290,7 @@ export class BookingsService {
         startTime: Between(startOfDay, endOfDay),
         status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
       },
-      relations: ["customer", "service"],
+      relations: { customer: true, service: true },
       order: { startTime: "ASC" },
     });
 

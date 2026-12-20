@@ -1,32 +1,30 @@
 # Project Documentation Rules (Non-Obvious Only)
 
+See the root `AGENTS.md` for the full guide and `DOCS/PAYMENTS.md` for payments.
+
 ## Architecture Context
-- Monorepo with backend/ (NestJS) and frontend/ (admin Vue.js, customer Vue.js) 
-- Backend uses TypeORM with PostgreSQL, frontend admin uses Pinia state management
-- All API routes prefixed with `/api` - affects URL construction in frontends
-- Shop-based multi-tenancy via `x-shop-code` header (not URL-based)
+- `backend/` (NestJS 12, TypeORM 1, PostgreSQL) and one `frontend/` Vue 3 app (customer pages, TV display, admin panel under `/admin`).
+- All API routes are prefixed with `/api`; Swagger is at `/api-docs`.
+- Shop scoping via the `x-shop-code` header, not the URL.
 
 ## Authentication Flow
-- Admin panel only allows "admin" and "employee" roles (blocks "user" role)
-- JWT tokens return plain objects in strategy to avoid serialization issues
-- Session management via localStorage with `admin_token` key specifically
+- Roles: `customer`, `employee`, `admin`. The admin panel allows only `admin` and `employee`.
+- JWT validation returns plain objects to avoid serialization issues.
+- The admin session is stored in localStorage under `admin_token`.
 
 ## Database Patterns
-- Seeding order matters: admin user → services/employees → bookings → orders
-- Migrations are explicitly hardcoded paths in typeorm.config.ts (not auto-discovered)
-- Entities use pattern `src/**/*.entity{.ts,.js}` from project root
+- Seed order: admin → shop code → services and employee → sample bookings → sample orders; re-running is safe.
+- Migrations are listed explicitly in `typeorm.config.ts` (not auto-discovered).
 
 ## Error Messages
-- Frontend admin uses Norwegian error messages with status code mapping
-- Backend JWT strategy includes extensive logging for production troubleshooting
-- Session expiration handled automatically in axios interceptors
+- User-facing messages are Norwegian; `frontend/src/lib/errors.ts` prefers backend messages with a Norwegian fallback.
+- The JWT strategy logs extensively by design.
 
-## Testing Architecture  
-- Backend Jest runs from 'src' directory with module mapping
-- Tests co-located with source files using .spec.ts suffix
-- Coverage threshold enforced at 80% across all metrics
+## Testing
+- Backend: Jest, `.spec.ts` next to the source; e2e against PostgreSQL in `backend/test`.
+- Frontend: Vitest, `__tests__/` folders.
+- Coverage is 100% for every metric in both projects.
 
 ## Development Environment
-- Swagger documentation at `/api-docs` with persistent authorization
-- CORS enabled with credentials for cross-origin requests
-- SSL disabled for development (rejectUnauthorized: false)
+- `pnpm dev` in `frontend/` proxies `/api` to the backend on port 3000.
+- Set `DATABASE_SSL=false` for local Postgres.

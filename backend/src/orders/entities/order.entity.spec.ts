@@ -1,3 +1,4 @@
+import { getMetadataArgsStorage } from 'typeorm';
 import { Order } from './order.entity';
 import { Booking } from '../../bookings/entities/booking.entity';
 
@@ -60,5 +61,18 @@ describe('Order Entity', () => {
       completeOrder.createdAt = new Date();
       completeOrder.updatedAt = new Date();
     }).not.toThrow();
+  });
+
+  it('belongs to exactly one booking', () => {
+    const relation = getMetadataArgsStorage().relations.find(
+      (r) => r.target === Order && r.propertyName === 'booking',
+    );
+    if (!relation || typeof relation.type !== 'function') {
+      throw new Error('No booking relation on Order');
+    }
+
+    expect(relation.relationType).toBe('one-to-one');
+    expect(relation.options.nullable).toBe(false);
+    expect((relation.type as () => unknown)()).toBe(Booking);
   });
 });

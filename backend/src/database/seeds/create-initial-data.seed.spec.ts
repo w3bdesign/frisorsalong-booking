@@ -57,6 +57,7 @@ describe("createInitialData", () => {
     };
 
     mockServiceRepository = {
+      find: jest.fn().mockResolvedValue([]),
       save: jest
         .fn()
         .mockImplementation((services: Partial<Service> | Partial<Service>[]): Promise<Service | Service[]> =>
@@ -188,6 +189,15 @@ describe("createInitialData", () => {
     expect(console.log).toHaveBeenCalledWith(
       "Initial data seeded successfully"
     );
+  });
+
+  test("reuses existing services instead of creating duplicates", async () => {
+    const existing = [{ id: "service-a", name: "Standard Klipp" } as Service];
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(existing);
+
+    await createInitialData(mockDataSource as DataSource);
+
+    expect(mockServiceRepository.save).not.toHaveBeenCalled();
   });
 
   test("does not create employee when it already exists", async () => {
@@ -334,6 +344,45 @@ describe("createInitialData", () => {
       expect.objectContaining({
         phoneNumber: "+1234567890", // This is the default value
       })
+    );
+  });
+
+  test("refuses to associate services when the employee was saved without an id", async () => {
+    (mockUserRepository.findOne as jest.Mock).mockResolvedValue(null);
+    (mockServiceRepository.save as jest.Mock).mockResolvedValue([{ id: "service-1" }]);
+    (mockUserRepository.save as jest.Mock).mockResolvedValue({ id: "user-1" });
+    (mockEmployeeRepository.save as jest.Mock).mockResolvedValue({ id: undefined });
+
+    await expect(createInitialData(mockDataSource as DataSource)).rejects.toThrow(
+      "Failed to create employee or services with valid IDs"
+    );
+    expect(mockQueryBuilder.execute).not.toHaveBeenCalled();
+  });
+
+  test("refuses to associate services when a service was saved without an id", async () => {
+    (mockUserRepository.findOne as jest.Mock).mockResolvedValue(null);
+    (mockServiceRepository.save as jest.Mock).mockResolvedValue([
+      { id: "service-1" },
+      { id: "" },
+    ]);
+    (mockUserRepository.save as jest.Mock).mockResolvedValue({ id: "user-1" });
+    (mockEmployeeRepository.save as jest.Mock).mockResolvedValue({ id: "employee-1" });
+
+    await expect(createInitialData(mockDataSource as DataSource)).rejects.toThrow(
+      "Failed to create employee or services with valid IDs"
+    );
+    expect(mockQueryBuilder.execute).not.toHaveBeenCalled();
+  });
+
+  test("logs non-Error failures as-is and rethrows them", async () => {
+    (mockUserRepository.findOne as jest.Mock).mockRejectedValue("connection refused");
+
+    await expect(createInitialData(mockDataSource as DataSource)).rejects.toBe(
+      "connection refused"
+    );
+    expect(console.error).toHaveBeenCalledWith(
+      "Error creating initial data:",
+      "connection refused"
     );
   });
 });

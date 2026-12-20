@@ -33,7 +33,7 @@ export class ServicesService {
           id: employeeId,
         },
       },
-      relations: ["employees"],
+      relations: { employees: true },
     });
   }
 }

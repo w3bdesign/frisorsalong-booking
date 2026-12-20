@@ -1,9 +1,12 @@
 import { DataSource, DataSourceOptions } from "typeorm";
+import { databaseSsl } from '../../config/database-ssl';
 import { config } from 'dotenv';
 import { createAdminUser } from "./create-admin-user.seed";
 import { createInitialData } from "./create-initial-data.seed";
+import { createShopCode } from "./create-shop-code.seed";
 import { createSampleBookings } from "./create-sample-bookings.seed";
 import { createSampleOrders } from "./create-sample-orders.seed";
+import { Booking } from "../../bookings/entities/booking.entity";
 
 // Load environment variables
 config();
@@ -25,9 +28,7 @@ export const createDataSource = (): DataSource => {
     url: process.env.DATABASE_URL,
     entities: ['src/**/*.entity{.ts,.js}'],
     synchronize: false,
-    ssl: {
-      rejectUnauthorized: false
-    }
+    ssl: databaseSsl(process.env.DATABASE_SSL),
   };
 
   if (!options.url) {
@@ -54,17 +55,25 @@ export const runSeeds = async (dataSource: DataSource): Promise<boolean> => {
     console.log('Creating admin user...');
     await createAdminUser(dataSource);
 
+    // Shop code used by the public walk-in and payment flows
+    console.log('Creating shop code...');
+    await createShopCode(dataSource);
+
     // Create initial data (services, employees)
     console.log('Creating initial data...');
     await createInitialData(dataSource);
 
-    // Create sample bookings
-    console.log('Creating sample bookings...');
-    await createSampleBookings(dataSource);
+    // Sample bookings and orders only go into an empty database, so the seed
+    // can be re-run safely.
+    if ((await dataSource.getRepository(Booking).count()) > 0) {
+      console.log('Bookings already exist; skipping sample bookings and orders');
+    } else {
+      console.log('Creating sample bookings...');
+      await createSampleBookings(dataSource);
 
-    // Create sample orders from confirmed bookings
-    console.log('Creating sample orders...');
-    await createSampleOrders(dataSource);
+      console.log('Creating sample orders...');
+      await createSampleOrders(dataSource);
+    }
 
     console.log('All seeds completed successfully');
     return true;
@@ -75,26 +84,23 @@ export const runSeeds = async (dataSource: DataSource): Promise<boolean> => {
   }
 };
 
-// Only run seeds if this file is being run directly
-if (require.main === module) {
-  let dataSource: DataSource | undefined;
-  
+/** CLI entry: seeds the database from DATABASE_URL and exits with 0 on success, 1 on failure. */
+export async function runSeedCli(): Promise<void> {
+  let dataSource: DataSource;
   try {
     dataSource = createDataSource();
-    
-    runSeeds(dataSource)
-      .then(async () => {
-        if (dataSource && typeof dataSource.destroy === 'function') {
-          await dataSource.destroy();
-        }
-        process.exit(0);
-      })
-      .catch((error: unknown) => {
-        console.error('Seed process failed:', getErrorMessage(error));
-        process.exit(1);
-      });
   } catch (error: unknown) {
     console.error('Failed to create DataSource:', getErrorMessage(error));
+    process.exit(1);
+    return;
+  }
+
+  try {
+    await runSeeds(dataSource);
+    await dataSource.destroy();
+    process.exit(0);
+  } catch (error: unknown) {
+    console.error('Seed process failed:', getErrorMessage(error));
     process.exit(1);
   }
 }

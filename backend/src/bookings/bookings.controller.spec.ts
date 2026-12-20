@@ -7,6 +7,10 @@ import { CreateBookingDto } from "./dto/create-booking.dto";
 import { UpdateBookingDto } from "./dto/update-booking.dto";
 import { Booking, BookingStatus } from "./entities/booking.entity";
 import { UpcomingCountResponseDto } from "./dto/upcoming-count-response.dto";
+import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
+import { ShopCode } from "../shops/entities/shop-code.entity";
+import { BadRequestException } from "@nestjs/common";
+import { Request } from "express";
 
 describe("BookingsController", () => {
   let controller: BookingsController;
@@ -42,6 +46,7 @@ describe("BookingsController", () => {
 
   const mockBookingsService = {
     create: jest.fn().mockResolvedValue(mockBooking),
+    createWalkIn: jest.fn(),
     findOne: jest.fn().mockResolvedValue(mockBooking),
     findByCustomer: jest.fn().mockResolvedValue([mockBooking]),
     findByEmployee: jest.fn().mockResolvedValue([mockBooking]),
@@ -180,6 +185,49 @@ describe("BookingsController", () => {
       expect(result).toBeDefined();
       expect(result.count).toBe(mockCount);
       expect(mockBookingsService.getUpcomingCount).toHaveBeenCalled();
+    });
+  });
+
+  describe("createWalkIn", () => {
+    const walkInDto: CreateWalkInBookingDto = {
+      serviceId: "service-1",
+      firstName: "Kari",
+      phoneNumber: "12345678",
+    };
+    const shop = { id: "shop-1", code: "SHOP1" } as ShopCode;
+    const walkInBooking = {
+      id: "booking-2",
+      customer: { firstName: "Kari", lastName: "Nordmann" },
+      employee: { user: { firstName: "Ola", lastName: "Hansen" } },
+      service: { name: "Klipp" },
+      startTime: new Date("2026-01-01T10:00:00.000Z"),
+      status: BookingStatus.PENDING,
+    } as unknown as Booking;
+
+    it("should reject requests without shop information", async () => {
+      const request = {} as Request & { shop?: ShopCode };
+
+      await expect(controller.createWalkIn(walkInDto, request)).rejects.toThrow(
+        new BadRequestException("Shop information is required for walk-in bookings"),
+      );
+      expect(mockBookingsService.createWalkIn).not.toHaveBeenCalled();
+    });
+
+    it("should create a walk-in booking for the shop and map it to a response", async () => {
+      mockBookingsService.createWalkIn.mockResolvedValueOnce(walkInBooking);
+      const request = { shop } as Request & { shop?: ShopCode };
+
+      const result = await controller.createWalkIn(walkInDto, request);
+
+      expect(mockBookingsService.createWalkIn).toHaveBeenCalledWith(walkInDto, shop);
+      expect(result).toEqual({
+        id: "booking-2",
+        customerName: "Kari Nordmann",
+        employeeName: "Ola Hansen",
+        serviceName: "Klipp",
+        startTime: "2026-01-01T10:00:00.000Z",
+        status: BookingStatus.PENDING,
+      });
     });
   });
 });

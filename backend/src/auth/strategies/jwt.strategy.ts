@@ -65,7 +65,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
       const user = await this.usersRepository.findOne({
         where: { id: payload.sub },
-        select: ["id", "email", "firstName", "lastName", "role"],
+        select: { id: true, email: true, firstName: true, lastName: true, role: true },
       });
 
       if (!user) {

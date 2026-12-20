@@ -18,8 +18,8 @@ async function fetchConfirmedBookings(
 ): Promise<Booking[]> {
   const confirmedBookings = await bookingRepository.find({
     where: { status: BookingStatus.CONFIRMED },
-    relations: ["customer", "employee", "service"],
-  }) as Booking[] | null;
+    relations: { customer: true, employee: true, service: true },
+  });
 
   if (!confirmedBookings || !Array.isArray(confirmedBookings)) {
     throw new Error('Failed to fetch confirmed bookings');

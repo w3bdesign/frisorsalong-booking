@@ -12,6 +12,8 @@ import { Employee } from "../../employees/entities/employee.entity";
 import { Service } from "../../services/entities/service.entity";
 
 export enum BookingStatus {
+  /** Created by the online walk-in flow; not in the queue until the payment is captured. */
+  AWAITING_PAYMENT = "awaiting_payment",
   PENDING = "pending",
   CONFIRMED = "confirmed",
   CANCELLED = "cancelled",

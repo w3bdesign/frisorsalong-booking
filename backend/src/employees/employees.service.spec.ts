@@ -200,7 +200,7 @@ describe('EmployeesService', () => {
       expect(result).toEqual(mockEmployee);
       expect(ctx.employeeRepository.findOne).toHaveBeenCalledWith({
         where: { user: { id: 'user-1' } },
-        relations: ['user', 'services'],
+        relations: { user: true, services: true },
       });
     });
 
@@ -252,7 +252,7 @@ describe('EmployeesService', () => {
       expect(result).toEqual(mockEmployee);
       expect(ctx.employeeRepository.findOne).toHaveBeenCalledWith({
         where: { id: 'employee-1' },
-        relations: ['user', 'services'],
+        relations: { user: true, services: true },
       });
     });
 
@@ -337,6 +337,45 @@ describe('EmployeesService', () => {
       expect(result).toBe(false);
     });
 
+    it('should return false for an invalid start time', async () => {
+      ctx.mockEmployeeRepo.findOne.mockResolvedValue(createMockEmployee());
+
+      const result = await ctx.service.isAvailable(
+        'employee-1',
+        new Date('not a date'),
+        endTime,
+      );
+
+      expect(result).toBe(false);
+      expect(ctx.bookingRepository.count).not.toHaveBeenCalled();
+    });
+
+    it('should ignore slots whose times are not strings', async () => {
+      ctx.mockEmployeeRepo.findOne.mockResolvedValue(
+        createMockEmployee({
+          availability: {
+            monday: [{ start: 9, end: 17 } as unknown as { start: string; end: string }],
+          },
+        }),
+      );
+
+      const result = await ctx.service.isAvailable('employee-1', startTime, endTime);
+
+      expect(result).toBe(false);
+      expect(ctx.bookingRepository.count).not.toHaveBeenCalled();
+    });
+
+    it('should ignore slots whose times are not in HH:MM format', async () => {
+      ctx.mockEmployeeRepo.findOne.mockResolvedValue(
+        createMockEmployee({ availability: { monday: [{ start: 'morning', end: '17:00' }] } }),
+      );
+
+      const result = await ctx.service.isAvailable('employee-1', startTime, endTime);
+
+      expect(result).toBe(false);
+      expect(ctx.bookingRepository.count).not.toHaveBeenCalled();
+    });
+
     it('should return false when empty availability slots for the day', async () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(
         createMockEmployee({ availability: { monday: [] } }),
@@ -357,7 +396,7 @@ describe('EmployeesService', () => {
 
       expect(result).toEqual(mockEmployees);
       expect(ctx.employeeRepository.find).toHaveBeenCalledWith({
-        relations: ['user', 'services'],
+        relations: { user: true, services: true },
         where: { isActive: true },
       });
     });

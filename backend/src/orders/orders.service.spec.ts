@@ -5,7 +5,7 @@ import { OrdersService } from './orders.service';
 import { Order } from './entities/order.entity';
 import { Booking, BookingStatus } from '../bookings/entities/booking.entity';
 import { EmployeesService } from '../employees/employees.service';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Employee } from '../employees/entities/employee.entity';
 
 describe('OrdersService', () => {
@@ -126,6 +126,28 @@ describe('OrdersService', () => {
   });
 
   describe('createFromBooking', () => {
+    it.each([
+      BookingStatus.AWAITING_PAYMENT,
+      BookingStatus.CANCELLED,
+      BookingStatus.COMPLETED,
+      BookingStatus.NO_SHOW,
+    ])('refuses to turn a %s booking into an order', async (status) => {
+      mockBookingRepository.findOne.mockResolvedValueOnce({ ...mockBooking, status });
+      mockBookingRepository.save.mockClear();
+
+      await expect(service.createFromBooking('booking-1')).rejects.toThrow(BadRequestException);
+      expect(mockBookingRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('completes a pending booking', async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce({
+        ...mockBooking,
+        status: BookingStatus.PENDING,
+      });
+
+      await expect(service.createFromBooking('booking-1')).resolves.toBeDefined();
+    });
+
     it('should create an order from a confirmed booking', async () => {
       const result = await service.createFromBooking('booking-1');
 
@@ -141,7 +163,7 @@ describe('OrdersService', () => {
 
       expect(bookingRepository.findOne).toHaveBeenCalledWith({
         where: { id: 'booking-1' },
-        relations: ['customer', 'employee', 'service'],
+        relations: { customer: true, employee: true, service: true },
       });
       expect(bookingRepository.save).toHaveBeenCalledWith({
         ...mockBooking,
@@ -165,13 +187,7 @@ describe('OrdersService', () => {
 
       expect(result).toEqual([mockOrder]);
       expect(orderRepository.find).toHaveBeenCalledWith({
-        relations: [
-          'booking',
-          'booking.customer',
-          'booking.employee',
-          'booking.employee.user',
-          'booking.service',
-        ],
+        relations: { booking: { customer: true, employee: { user: true }, service: true } },
         order: { completedAt: 'DESC' },
       });
     });
@@ -191,13 +207,7 @@ describe('OrdersService', () => {
             },
           },
         },
-        relations: [
-          'booking',
-          'booking.customer',
-          'booking.employee',
-          'booking.employee.user',
-          'booking.service',
-        ],
+        relations: { booking: { customer: true, employee: { user: true }, service: true } },
         order: { completedAt: 'DESC' },
       });
     });
@@ -210,13 +220,7 @@ describe('OrdersService', () => {
       expect(result).toEqual(mockOrder);
       expect(orderRepository.findOne).toHaveBeenCalledWith({
         where: { id: 'order-1' },
-        relations: [
-          'booking',
-          'booking.customer',
-          'booking.employee',
-          'booking.employee.user',
-          'booking.service',
-        ],
+        relations: { booking: { customer: true, employee: { user: true }, service: true } },
       });
     });
 
@@ -243,13 +247,7 @@ describe('OrdersService', () => {
             },
           },
         },
-        relations: [
-          'booking',
-          'booking.customer',
-          'booking.employee',
-          'booking.employee.user',
-          'booking.service',
-        ],
+        relations: { booking: { customer: true, employee: { user: true }, service: true } },
       });
     });
 

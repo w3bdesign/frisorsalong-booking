@@ -71,7 +71,7 @@ export class EmployeesService {
 
   async findAll(): Promise<Employee[]> {
     const employees: Employee[] = await this.employeeRepository.find({
-      relations: ['user', 'services'],
+      relations: { user: true, services: true },
       where: { isActive: true },
     });
     return employees;
@@ -80,7 +80,7 @@ export class EmployeesService {
   async findOne(id: string): Promise<Employee> {
     const employee = await this.employeeRepository.findOne({
       where: { id },
-      relations: ['user', 'services'],
+      relations: { user: true, services: true },
     });
 
     if (!employee) {
@@ -93,7 +93,7 @@ export class EmployeesService {
   async findByUserId(userId: string): Promise<Employee> {
     const employee = await this.employeeRepository.findOne({
       where: { user: { id: userId } },
-      relations: ['user', 'services'],
+      relations: { user: true, services: true },
     });
 
     if (!employee) {

@@ -3,6 +3,7 @@ import { JwtService } from "@nestjs/jwt";
 import { AuthService } from "./auth.service";
 import { UsersService } from "../users/users.service";
 import { UserRole } from "../users/entities/user.entity";
+import { InternalServerErrorException } from "@nestjs/common";
 
 import * as bcrypt from "bcrypt";
 
@@ -63,8 +64,15 @@ describe("AuthService", () => {
       password: "password123",
       firstName: "Test",
       lastName: "User",
-      role: UserRole.CUSTOMER,
     };
+
+    it("always registers a customer, even if a role is smuggled in", async () => {
+      await service.register({ ...registerDto, role: UserRole.ADMIN } as typeof registerDto);
+
+      expect(mockUsersService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ role: UserRole.CUSTOMER }),
+      );
+    });
 
     it("should successfully register a new user", async () => {
       const result = await service.register(registerDto);
@@ -81,6 +89,24 @@ describe("AuthService", () => {
       await expect(service.register(registerDto)).rejects.toThrow(
         "E-postadressen er allerede i bruk"
       );
+    });
+
+    it("should wrap unexpected errors in InternalServerErrorException", async () => {
+      mockUsersService.create.mockRejectedValueOnce(new Error("db down"));
+
+      const promise = service.register(registerDto);
+
+      await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(promise).rejects.toThrow("db down");
+    });
+
+    it("should use a Norwegian fallback message for non-Error failures", async () => {
+      mockUsersService.create.mockRejectedValueOnce("boom");
+
+      const promise = service.register(registerDto);
+
+      await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(promise).rejects.toThrow("Feil under registrering");
     });
   });
 
@@ -120,6 +146,24 @@ describe("AuthService", () => {
       await expect(service.login(loginDto)).rejects.toThrow(
         "Ugyldige innloggingsdetaljer"
       );
+    });
+
+    it("should wrap unexpected errors in InternalServerErrorException", async () => {
+      mockUsersService.findByEmail.mockRejectedValueOnce(new Error("db down"));
+
+      const promise = service.login(loginDto);
+
+      await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(promise).rejects.toThrow("db down");
+    });
+
+    it("should use a Norwegian fallback message for non-Error failures", async () => {
+      mockUsersService.findByEmail.mockRejectedValueOnce("boom");
+
+      const promise = service.login(loginDto);
+
+      await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
+      await expect(promise).rejects.toThrow("Feil under innlogging");
     });
   });
 });

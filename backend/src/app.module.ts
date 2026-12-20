@@ -10,7 +10,9 @@ import { EmployeesModule } from "./employees/employees.module";
 import { ServicesModule } from "./services/services.module";
 import { OrdersModule } from "./orders/orders.module";
 import { ShopsModule } from "./shops/shops.module";
+import { PaymentsModule } from "./payments/payments.module";
 import { join } from "node:path";
+import { databaseSsl } from "./config/database-ssl";
 
 @Module({
   imports: [
@@ -25,9 +27,7 @@ import { join } from "node:path";
         entities: [join(__dirname, "**", "*.entity{.ts,.js}")],
         synchronize: false,
         logging: configService.get("NODE_ENV") === "development",
-        ssl: {
-          rejectUnauthorized: false,
-        },
+        ssl: databaseSsl(configService.get<string>("DATABASE_SSL")),
       }),
       inject: [ConfigService],
     }),
@@ -38,6 +38,7 @@ import { join } from "node:path";
     ServicesModule,
     OrdersModule,
     ShopsModule,
+    PaymentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
