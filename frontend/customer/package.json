@@ -27,7 +27,7 @@
     "vue-router": "^5.4.0"
   },
   "devDependencies": {
-    "@pinia/testing": "^2.0.2",
+    "@pinia/testing": "^2.0.3",
     "@tsconfig/node26": "^26.0.2",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.12",
