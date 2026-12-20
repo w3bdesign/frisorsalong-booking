@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { AxiosError, AxiosHeaders } from 'axios'
 import api from '@/lib/api'
-import { navigation, usePaymentStore, type PaymentResponse } from '../payment'
+import { navigation, newIdempotencyKey, usePaymentStore, type PaymentResponse } from '../payment'
 
 vi.mock('@/lib/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 
@@ -50,7 +50,7 @@ describe('Payment Store', () => {
       await store.startPayment(params)
 
       expect(mockPost).toHaveBeenCalledWith('/payments', params, {
-        headers: { 'X-Shop-Code': 'SHOP123' },
+        headers: { 'X-Shop-Code': 'SHOP123', 'Idempotency-Key': expect.stringMatching(/^[0-9a-f]{32}$/) },
       })
       expect(store.isPaid).toBe(true)
       expect(store.isFailed).toBe(false)
@@ -110,6 +110,58 @@ describe('Payment Store', () => {
       await store.startPayment(params)
 
       expect(store.error).toBe('Kunne ikke starte betalingen. Prøv igjen.')
+    })
+  })
+
+  describe('idempotency keys', () => {
+    const params = { serviceId: 'service-1', firstName: 'Kari' }
+    const keyOfCall = (index: number) =>
+      (mockPost.mock.calls[index]?.[2] as { headers: Record<string, string> }).headers['Idempotency-Key']
+
+    it('reuses the key when retrying after a network or server error', async () => {
+      mockPost
+        .mockRejectedValueOnce(new AxiosError('Network Error', 'ERR_NETWORK'))
+        .mockRejectedValueOnce(apiError(502))
+        .mockResolvedValueOnce({ data: makePayment() })
+      const store = usePaymentStore()
+
+      await store.startPayment(params)
+      await store.startPayment(params)
+      await store.startPayment(params)
+
+      expect(keyOfCall(1)).toBe(keyOfCall(0))
+      expect(keyOfCall(2)).toBe(keyOfCall(0))
+      expect(store.isPaid).toBe(true)
+    })
+
+    it('uses a new key after an answer, a client error, changed details or a reset', async () => {
+      mockPost.mockResolvedValueOnce({ data: makePayment({ status: 'failed' }) })
+      const store = usePaymentStore()
+      await store.startPayment(params)
+
+      mockPost.mockRejectedValueOnce(apiError(400, 'Ugyldig'))
+      await store.startPayment(params)
+      expect(keyOfCall(1)).not.toBe(keyOfCall(0))
+
+      mockPost.mockRejectedValueOnce(new Error('boom'))
+      await store.startPayment(params)
+      expect(keyOfCall(2)).not.toBe(keyOfCall(1))
+
+      mockPost.mockRejectedValueOnce(apiError(503))
+      await store.startPayment(params)
+      mockPost.mockRejectedValueOnce(apiError(503))
+      await store.startPayment({ ...params, firstName: 'Ola' })
+      expect(keyOfCall(4)).not.toBe(keyOfCall(3))
+
+      store.reset()
+      mockPost.mockResolvedValueOnce({ data: makePayment() })
+      await store.startPayment({ ...params, firstName: 'Ola' })
+      expect(keyOfCall(5)).not.toBe(keyOfCall(4))
+    })
+
+    it('makes 32-character hex keys that differ', () => {
+      expect(newIdempotencyKey()).toMatch(/^[0-9a-f]{32}$/)
+      expect(newIdempotencyKey()).not.toBe(newIdempotencyKey())
     })
   })
 

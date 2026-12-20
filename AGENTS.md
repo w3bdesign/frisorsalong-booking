@@ -28,6 +28,9 @@ This file provides guidance to agents when working with code in this repository.
 - Customers enter the queue only through `POST /api/payments`. `POST /api/bookings/walk-in` and the other booking routes are staff-only (admin/employee); self-registration always creates a customer and `RegisterDto` has no `role`.
 - `BookingsService.update` applies only editable fields (startTime, status, notes, cancellationReason); `UpdateBookingDto` accepts but ignores the display fields the admin form sends.
 - The admin panel allows only the "admin" and "employee" roles (allowlist `isStaff` in `frontend/src/features/admin/stores/auth.ts`, checked at login and when a stored session is restored). Backend roles are `customer`, `employee`, `admin`.
+- Booking create/reschedule take a Postgres advisory lock per employee (`bookings/employee-schedule-lock.ts`) and check availability in the same transaction. Walk-ins overlap by design, so there is no exclusion constraint.
+- Rate limiting: a global `ThrottlerGuard` (300/min per IP) with tighter limits from `src/config/rate-limits.ts` on login, register and payment start; health and webhooks skip it. Set `TRUST_PROXY` (hop count) only behind a proxy (Docker sets 1 for nginx).
+- `/api/health` is liveness; `/api/health/ready` pings the database (503 when it is down).
 - `RequestWithShop` extends the Express Request with the `shop` property.
 - `User` hashes passwords in `@BeforeInsert`/`@BeforeUpdate` but skips values that are already bcrypt hashes; seeds may pass either.
 - Postgres TLS is on by default (hosted databases); set `DATABASE_SSL=false` for local or Docker Postgres.
@@ -37,6 +40,8 @@ This file provides guidance to agents when working with code in this repository.
 - Online walk-in payments go through the `PaymentProvider` interface in `backend/src/payments/`; only the `fake` provider exists (phone numbers ending in `00000000` are declined). Read `DOCS/PAYMENTS.md` before touching payment code.
 - The amount is always computed server-side from the service price. Never accept an amount or paid flag from the client.
 - Payment status changes are compare-and-set updates in one transaction with a conditional booking update; keep them that way (no read-then-`save()`). A refund cancels the booking.
+- `POST /api/payments` accepts an optional `Idempotency-Key` header (stored in a unique index); a repeat returns the stored payment, a reused key with different details answers 422. The frontend reuses the key only when retrying after a network or 5xx error.
+- The walk-in booking, its temporary customer and the payment are inserted in one transaction; the provider is called after the commit. Webhooks match by provider reference, or by our `paymentId` when the provider echoes it.
 - The baseline migration is deliberately not reversible.
 
 ## Error Handling
@@ -46,7 +51,7 @@ This file provides guidance to agents when working with code in this repository.
 
 ## Frontend UI
 - Tailwind CSS 4: there is no `tailwind.config.js`. Theme tokens (the `primary` scale, darkened for WCAG AA) and utilities such as `card`, `btn-primary`, `input` live in `frontend/src/assets/main.css`.
-- Admin modals use the `useDialog` composable (`src/features/admin/composables/useDialog.ts`): `role="dialog"`, `aria-modal`, Escape closes, focus returns to the opener.
+- Admin modals use the `useDialog` composable (`src/features/admin/composables/useDialog.ts`): `role="dialog"`, `aria-modal`, Tab is trapped inside, Escape closes, focus returns to the opener. Views must not unmount the opener while a modal is open (EmployeesView only swaps the table for loading/error before the first load).
 - Layouts must work at 375 px, iPad (768 and 1024 px) and desktop with no page-level horizontal scroll; the staff bookings list switches from cards to a table at the `lg` breakpoint (`BookingActions` is shared by both).
 
 ## Testing Requirements

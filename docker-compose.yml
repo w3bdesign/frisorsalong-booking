@@ -29,6 +29,8 @@ services:
       PAYMENT_ALLOW_FAKE: "true"
       FAKE_PAYMENT_WEBHOOK_SECRET: ${FAKE_PAYMENT_WEBHOOK_SECRET:-local-fake-webhook-secret}
       PUBLIC_APP_URL: http://localhost:8080
+      # nginx is the one proxy in front of the API; rate limits use the real client IP.
+      TRUST_PROXY: "1"
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@frisorsalong-booking.local}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin123!}
       EMPLOYEE_EMAIL: ${EMPLOYEE_EMAIL:-employee@frisorsalong-booking.local}
@@ -39,6 +41,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   frontend:
     build: ./frontend
