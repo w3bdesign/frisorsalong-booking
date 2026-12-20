@@ -2,7 +2,7 @@ import { ValidationPipe, INestApplication } from "@nestjs/common";
 import { SwaggerModule, DocumentBuilder, OpenAPIObject } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
 import { NestFactory } from "@nestjs/core";
-import { bootstrap, startApplication } from "./bootstrap";
+import { bootstrap, startApplication, trustProxyHops } from "./bootstrap";
 
 // Mock all external modules
 jest.mock("@nestjs/typeorm", () => ({
@@ -119,6 +119,7 @@ describe("Bootstrap", () => {
       registerRequestByContextId: jest.fn().mockReturnThis(),
       useLogger: jest.fn().mockReturnThis(),
       enableShutdownHooks: jest.fn().mockReturnThis(),
+      set: jest.fn().mockReturnThis(),
     } as unknown as MockNestApp;
 
     jest
@@ -142,6 +143,30 @@ describe("Bootstrap", () => {
   it("should create NestJS application", async () => {
     await bootstrap();
     expect(NestFactory.create).toHaveBeenCalledWith(AppModule, { rawBody: true });
+  });
+
+  it("trusts the configured number of proxies, and none by default", async () => {
+    const appWithSet = app as unknown as { set: jest.Mock };
+    delete process.env.TRUST_PROXY;
+    await bootstrap();
+    expect(appWithSet.set).not.toHaveBeenCalled();
+
+    process.env.TRUST_PROXY = "1";
+    await bootstrap();
+    expect(appWithSet.set).toHaveBeenCalledWith("trust proxy", 1);
+    delete process.env.TRUST_PROXY;
+  });
+
+  it.each([
+    [undefined, undefined],
+    ["", undefined],
+    ["0", undefined],
+    ["-1", undefined],
+    ["1.5", undefined],
+    ["yes", undefined],
+    ["2", 2],
+  ])("trustProxyHops(%p) is %p", (value, expected) => {
+    expect(trustProxyHops(value)).toBe(expected);
   });
 
   it("should enable CORS with correct configuration", async () => {

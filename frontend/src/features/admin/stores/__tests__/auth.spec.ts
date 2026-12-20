@@ -322,7 +322,8 @@ describe("Auth Store", () => {
     it.each([
       [403, "Ingen tilgang: Krever ansatt- eller administratortilgang"],
       [404, "Tjenesten er ikke tilgjengelig. Vennligst prøv igjen senere"],
-      [429, "Kunne ikke koble til serveren. Sjekk internettforbindelsen din"],
+      [429, "For mange innloggingsforsøk. Vent et minutt og prøv igjen"],
+      [418, "Kunne ikke koble til serveren. Sjekk internettforbindelsen din"],
     ])("uses the localized message for HTTP %i even when the backend sends one", async (status, message) => {
       await expect(loginFailingWith(httpError(status, { message: "backend" }))).resolves.toBe(message);
     });

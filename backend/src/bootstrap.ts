@@ -1,11 +1,18 @@
 import { NestFactory } from "@nestjs/core";
+import { NestExpressApplication } from "@nestjs/platform-express";
 import { ValidationPipe } from "@nestjs/common";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
 
 export async function bootstrap(): Promise<void> {
   // rawBody lets payment webhooks verify signatures over the exact bytes received.
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+
+  // Behind a reverse proxy (nginx in Docker), rate limits must see the client's
+  // IP from X-Forwarded-For. Only set TRUST_PROXY when a proxy is in front:
+  // otherwise clients could spoof the header.
+  const trustProxy = trustProxyHops(process.env.TRUST_PROXY);
+  if (trustProxy !== undefined) app.set("trust proxy", trustProxy);
 
   // Set global prefix for all routes
   app.setGlobalPrefix('api');
@@ -65,6 +72,12 @@ export async function bootstrap(): Promise<void> {
   console.log(
     `Swagger documentation is available at: http://localhost:${port}/api-docs`,
   );
+}
+
+/** Parses TRUST_PROXY as the number of proxies in front of the API; unset or invalid means none. */
+export function trustProxyHops(value: string | undefined): number | undefined {
+  const hops = Number(value);
+  return value && Number.isInteger(hops) && hops > 0 ? hops : undefined;
 }
 
 /** Starts the API and exits the process if startup fails. */

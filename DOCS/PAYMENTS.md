@@ -128,3 +128,11 @@ The frontend needs no changes: it already follows `redirectUrl` and has the
   also accept our `paymentId` from the provider's metadata, in case the webhook
   arrives before the reference is stored.
 
+
+## Retries, idempotency and webhooks
+
+- `POST /api/payments` takes an optional `Idempotency-Key` header (1-255 printable ASCII characters). A repeat with the same key returns the stored payment; the same key with different details answers 422. Concurrent requests with one key produce one payment: the losers' inserts roll back on the unique index.
+- The walk-in booking, its temporary customer and the payment row are inserted in one transaction. The provider is called after the commit, so no transaction waits on the network.
+- The frontend sends a new key per attempt and reuses it only when retrying after a network error or a 5xx.
+- Webhooks are matched by provider reference, or by our `paymentId` when the provider echoes it (Stripe metadata, Vipps reference). This covers a webhook that arrives before the create call has returned.
+- Payment start is rate limited to 20 requests per minute per IP; webhooks are not rate limited.

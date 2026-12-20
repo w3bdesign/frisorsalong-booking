@@ -44,6 +44,8 @@ function getHttpStatusErrorMessage(status: number): string {
       return "Ingen tilgang: Krever ansatt- eller administratortilgang";
     case 404:
       return "Tjenesten er ikke tilgjengelig. Vennligst prøv igjen senere";
+    case 429:
+      return "For mange innloggingsforsøk. Vent et minutt og prøv igjen";
     case 500:
       return "En serverfeil har oppstått. Vennligst prøv igjen senere";
     default:

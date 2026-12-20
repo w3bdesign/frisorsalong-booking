@@ -121,6 +121,34 @@ describe("FakePaymentProvider", () => {
       });
     });
 
+    it("passes our payment id through when the event carries it", async () => {
+      const body = JSON.stringify({
+        providerReference: "fake_other",
+        paymentId: "payment-1",
+        status: PaymentStatus.CAPTURED,
+      });
+
+      await expect(
+        provider.parseWebhook(signed(body), Buffer.from(body)),
+      ).resolves.toEqual({
+        providerReference: "fake_other",
+        paymentId: "payment-1",
+        status: PaymentStatus.CAPTURED,
+      });
+    });
+
+    it("rejects a payment id that is not a string", async () => {
+      const body = JSON.stringify({
+        providerReference: "fake_other",
+        paymentId: 42,
+        status: PaymentStatus.CAPTURED,
+      });
+
+      await expect(
+        provider.parseWebhook(signed(body), Buffer.from(body)),
+      ).rejects.toThrow("missing fields");
+    });
+
     it("passes a failure reason through", async () => {
       const body = JSON.stringify({
         providerReference: "fake_other",

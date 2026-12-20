@@ -96,6 +96,11 @@ describe("Frisørsalong API (e2e)", () => {
     await request(server).get("/api/health").expect(200, { status: "ok" });
   });
 
+  it("reports readiness when the database answers", async () => {
+    const response = await request(server).get("/api/health/ready").expect(200);
+    expect((response.body as { status: string }).status).toBe("ok");
+  });
+
   it("lists the seeded services", () => {
     expect(service.name).toBeDefined();
     expect(Number(service.price)).toBeGreaterThan(0);
@@ -278,6 +283,81 @@ describe("Frisørsalong API (e2e)", () => {
         .get("/api/bookings/upcoming")
         .set("Authorization", `Bearer ${token}`)
         .expect(200);
+    });
+  });
+
+  describe("idempotent payment start", () => {
+    const body = () => ({ serviceId: service.id, firstName: "Idem", phoneNumber: "+47 400 00 001" });
+    const startWithKey = (key: string, payload: object = body()) =>
+      startPayment(payload).set("Idempotency-Key", key);
+
+    it("returns the same payment for a repeated key and creates one booking", async () => {
+      const first = await startWithKey("e2e-key-1").expect(201);
+      const second = await startWithKey("e2e-key-1").expect(201);
+      expect((second.body as PaymentBody).id).toBe((first.body as PaymentBody).id);
+
+      const [{ count }] = await dataSource.query<[{ count: string }]>(
+        `SELECT COUNT(*) AS count FROM payments WHERE idempotency_key = $1`,
+        ["e2e-key-1"],
+      );
+      expect(Number(count)).toBe(1);
+    });
+
+    it("answers concurrent requests with one key with one payment", async () => {
+      const responses = await Promise.all([1, 2, 3].map(() => startWithKey("e2e-key-race")));
+      const ids = new Set(responses.map((r) => (r.body as PaymentBody).id));
+      expect(responses.map((r) => r.status)).toEqual([201, 201, 201]);
+      expect(ids.size).toBe(1);
+
+      const [{ count }] = await dataSource.query<[{ count: string }]>(
+        `SELECT COUNT(*) AS count FROM bookings b JOIN users u ON u.id = b.customer_id WHERE u."phoneNumber" = $1`,
+        ["+47 400 00 001"],
+      );
+      // one booking from the first test, one from this one: no orphans from the losers
+      expect(Number(count)).toBe(2);
+    });
+
+    it("rejects a reused key with different details", async () => {
+      await startWithKey("e2e-key-1", { ...body(), firstName: "Other" }).expect(422);
+    });
+  });
+
+  describe("concurrent scheduling", () => {
+    it("lets only one of two simultaneous bookings take a slot", async () => {
+      const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
+      const token = (login.body as { token: string }).token;
+      const [{ id: employeeId }] = await dataSource.query<[{ id: string }]>(
+        `SELECT id FROM employees LIMIT 1`,
+      );
+      const [{ id: customerId }] = await dataSource.query<[{ id: string }]>(
+        `SELECT id FROM users WHERE email = $1`,
+        [ADMIN.email],
+      );
+      // Next Monday 10:00 local time, inside the seeded working hours
+      const start = new Date();
+      start.setDate(start.getDate() + ((8 - start.getDay()) % 7 || 7));
+      start.setHours(10, 0, 0, 0);
+      const book = () =>
+        request(server)
+          .post("/api/bookings")
+          .set("Authorization", `Bearer ${token}`)
+          .send({ customerId, employeeId, serviceId: service.id, startTime: start.toISOString() });
+
+      const statuses = (await Promise.all([book(), book()])).map((r) => r.status).sort();
+      expect(statuses).toEqual([201, 400]);
+    });
+  });
+
+  // Last: it uses up this IP's registration allowance.
+  describe("rate limiting", () => {
+    it("answers 429 with a Norwegian message after too many registrations", async () => {
+      let limited: request.Response | undefined;
+      for (let i = 0; i < 12 && !limited; i++) {
+        const response = await request(server).post("/api/auth/register").send({});
+        if (response.status === 429) limited = response;
+      }
+      expect(limited).toBeDefined();
+      expect((limited?.body as { message: string }).message).toContain("For mange");
     });
   });
 });

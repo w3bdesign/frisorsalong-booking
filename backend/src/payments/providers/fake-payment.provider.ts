@@ -104,6 +104,7 @@ export class FakePaymentProvider implements PaymentProvider {
     return {
       providerReference: body.providerReference,
       status: body.status,
+      ...(body.paymentId ? { paymentId: body.paymentId } : {}),
       ...(body.failureReason ? { failureReason: body.failureReason } : {}),
     };
   }
@@ -146,6 +147,7 @@ function settle<T>(work: () => T): Promise<T> {
 
 interface FakeWebhookBody {
   providerReference: string;
+  paymentId?: string;
   status: PaymentStatus;
   failureReason?: string;
 }
@@ -156,6 +158,7 @@ function isFakeWebhookBody(body: unknown): body is FakeWebhookBody {
   return (
     typeof candidate.providerReference === "string" &&
     Object.values(PaymentStatus).includes(candidate.status as PaymentStatus) &&
+    (candidate.paymentId === undefined || typeof candidate.paymentId === "string") &&
     (candidate.failureReason === undefined ||
       typeof candidate.failureReason === "string")
   );

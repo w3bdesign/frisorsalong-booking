@@ -2,8 +2,9 @@ import { nextTick, onBeforeUnmount, watch, type Ref, type WatchSource } from 'vu
 
 /**
  * Shared behaviour for the admin modal dialogs: when the dialog opens, focus
- * moves to its panel and Escape closes it; when it closes, focus goes back to
- * the control that opened it.
+ * moves to its panel, Tab and Shift+Tab cycle inside it, and Escape closes it;
+ * when it closes, focus goes back to the control that opened it (if that
+ * control is still on the page).
  */
 export function useDialog(
   isOpen: WatchSource<boolean>,
@@ -14,6 +15,7 @@ export function useDialog(
 
   const onKeydown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') onClose()
+    else if (event.key === 'Tab' && panel.value) trapTab(event, panel.value)
   }
 
   watch(
@@ -26,7 +28,7 @@ export function useDialog(
         panel.value?.focus()
       } else {
         document.removeEventListener('keydown', onKeydown)
-        opener?.focus()
+        if (opener?.isConnected) opener.focus()
         opener = null
       }
     },
@@ -34,4 +36,35 @@ export function useDialog(
   )
 
   onBeforeUnmount(() => document.removeEventListener('keydown', onKeydown))
+}
+
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',')
+
+/** Keeps Tab focus inside the panel: wraps from the last control to the first and back. */
+function trapTab(event: KeyboardEvent, panel: HTMLElement): void {
+  const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE))
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  const active = document.activeElement
+
+  if (!first || !last) {
+    event.preventDefault()
+    panel.focus()
+  } else if (!panel.contains(active)) {
+    event.preventDefault()
+    first.focus()
+  } else if (event.shiftKey && (active === first || active === panel)) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault()
+    first.focus()
+  }
 }

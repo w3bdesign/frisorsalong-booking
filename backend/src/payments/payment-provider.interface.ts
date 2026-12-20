@@ -34,6 +34,11 @@ export interface CreatePaymentResult extends ProviderPaymentState {
 
 export interface PaymentWebhookEvent extends ProviderPaymentState {
   providerReference: string;
+  /**
+   * Our payment id, when the provider echoes it (Stripe metadata, Vipps
+   * reference). Lets a webhook that beats the create call find its payment.
+   */
+  paymentId?: string;
 }
 
 export type WebhookHeaders = Record<string, string | string[] | undefined>;

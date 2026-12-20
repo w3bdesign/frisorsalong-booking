@@ -21,11 +21,13 @@
       </div>
     </div>
 
-    <!-- Loading and Error States -->
-    <div v-if="employeesStore.loading" class="text-center py-4 text-gray-700">
+    <!-- Loading and error states replace the table only before the first load:
+         actions such as "Tilbakestill passord" also set them, and swapping the
+         table out would remove the button that focus returns to. -->
+    <div v-if="employeesStore.loading && !employeesStore.employees.length" class="text-center py-4 text-gray-700">
       Laster ansatte...
     </div>
-    <div v-else-if="employeesStore.error" class="text-red-700 py-4" role="alert">
+    <div v-else-if="employeesStore.error && !employeesStore.employees.length" class="text-red-700 py-4" role="alert">
       {{ employeesStore.error }}
     </div>
 

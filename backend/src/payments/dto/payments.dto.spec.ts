@@ -42,6 +42,7 @@ describe("PaymentResponseDto", () => {
     currency: "NOK",
     provider: "fake",
     failureReason: null,
+    redirectUrl: null,
     booking: {
       id: "booking-1",
       status: BookingStatus.CONFIRMED,
@@ -67,10 +68,13 @@ describe("PaymentResponseDto", () => {
     });
   });
 
-  it("includes the redirect URL when given", () => {
+  it("includes the redirect URL only while the payment is in flight", () => {
+    const redirect = { redirectUrl: "https://pay.example" };
     expect(
-      PaymentResponseDto.fromEntity(payment, "https://pay.example").redirectUrl,
+      PaymentResponseDto.fromEntity({ ...payment, ...redirect, status: PaymentStatus.PENDING })
+        .redirectUrl,
     ).toBe("https://pay.example");
+    expect(PaymentResponseDto.fromEntity({ ...payment, ...redirect }).redirectUrl).toBeUndefined();
   });
 });
 

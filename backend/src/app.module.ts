@@ -11,6 +11,10 @@ import { ServicesModule } from "./services/services.module";
 import { OrdersModule } from "./orders/orders.module";
 import { ShopsModule } from "./shops/shops.module";
 import { PaymentsModule } from "./payments/payments.module";
+import { APP_GUARD } from "@nestjs/core";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { HealthModule } from "./health/health.module";
+import { GLOBAL_RATE_LIMIT, RATE_LIMIT_MESSAGE } from "./config/rate-limits";
 import { join } from "node:path";
 import { databaseSsl } from "./config/database-ssl";
 
@@ -39,8 +43,15 @@ import { databaseSsl } from "./config/database-ssl";
     OrdersModule,
     ShopsModule,
     PaymentsModule,
+    HealthModule,
+    // In-memory counters: fine for one API instance. Several instances need a
+    // shared store (e.g. Redis) to enforce one limit between them.
+    ThrottlerModule.forRoot({
+      throttlers: [GLOBAL_RATE_LIMIT],
+      errorMessage: RATE_LIMIT_MESSAGE,
+    }),
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

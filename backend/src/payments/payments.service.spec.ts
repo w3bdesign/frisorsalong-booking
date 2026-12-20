@@ -3,11 +3,12 @@ import {
   BadRequestException,
   Logger,
   NotFoundException,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
-import { In } from "typeorm";
+import { In, QueryFailedError } from "typeorm";
 import { BookingsService } from "../bookings/bookings.service";
 import { Booking, BookingStatus } from "../bookings/entities/booking.entity";
 import { ShopCode } from "../shops/entities/shop-code.entity";
@@ -23,8 +24,8 @@ function makeBooking(): Booking {
     id: "booking-1",
     status: BookingStatus.AWAITING_PAYMENT,
     totalPrice: "299.00" as unknown as number,
-    service: { name: "Standard Klipp" },
-    customer: { firstName: "Kari" },
+    service: { id: "service-1", name: "Standard Klipp" },
+    customer: { firstName: "Kari", phoneNumber: "912 34 567" },
   } as unknown as Booking;
 }
 
@@ -38,6 +39,8 @@ function makePayment(overrides: Partial<Payment> = {}): Payment {
     currency: "NOK",
     status: PaymentStatus.PENDING,
     failureReason: null,
+    redirectUrl: null,
+    idempotencyKey: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -119,6 +122,7 @@ describe("PaymentsService", () => {
         dto,
         shop,
         BookingStatus.AWAITING_PAYMENT,
+        expect.anything(), // the transaction's entity manager
       );
       expect(paymentRepository.create).toHaveBeenCalledWith(
         expect.objectContaining({ amount: 299, currency: "NOK", provider: "fake" }),
@@ -201,14 +205,117 @@ describe("PaymentsService", () => {
         providerReference: "fake_ref",
         status: PaymentStatus.CAPTURED,
       });
-      paymentRepository.manager.transaction.mockRejectedValueOnce(new Error("db down"));
+      // The first transaction creates the booking and payment; the status update fails.
+      const transaction = paymentRepository.manager.transaction;
+      const createInTransaction = transaction.getMockImplementation() as (...args: unknown[]) => unknown;
+      transaction
+        .mockImplementationOnce(createInTransaction)
+        .mockRejectedValueOnce(new Error("db down"));
 
       await expect(service.startWalkInPayment(dto, shop)).rejects.toThrow("db down");
-      expect(paymentRepository.manager.transaction).toHaveBeenCalledTimes(1);
+      expect(transaction).toHaveBeenCalledTimes(2);
       expect(paymentRepository.update).not.toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({ status: PaymentStatus.FAILED }),
       );
+    });
+
+    it("propagates other database errors from creating the booking", async () => {
+      paymentRepository.manager.transaction.mockRejectedValueOnce(new Error("db down"));
+
+      await expect(service.startWalkInPayment(dto, shop, "key-1")).rejects.toThrow("db down");
+      expect(provider.createPayment).not.toHaveBeenCalled();
+    });
+
+    it("stores the idempotency key with the new payment", async () => {
+      paymentRepository.findOne.mockResolvedValue(null);
+      provider.createPayment.mockResolvedValue({
+        providerReference: "fake_ref",
+        status: PaymentStatus.CAPTURED,
+      });
+
+      await service.startWalkInPayment(dto, shop, "key-1");
+
+      expect(paymentRepository.findOne).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { idempotencyKey: "key-1" } }),
+      );
+      expect(paymentRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ idempotencyKey: "key-1" }),
+      );
+    });
+
+    it("returns the stored payment for a repeated idempotency key", async () => {
+      paymentRepository.findOne.mockResolvedValue(
+        makePayment({ status: PaymentStatus.CAPTURED, idempotencyKey: "key-1" }),
+      );
+
+      const result = await service.startWalkInPayment(dto, shop, "key-1");
+
+      expect(result.id).toBe("payment-1");
+      expect(result.status).toBe(PaymentStatus.CAPTURED);
+      expect(bookingsService.createWalkIn).not.toHaveBeenCalled();
+      expect(provider.createPayment).not.toHaveBeenCalled();
+    });
+
+    it("treats a missing phone number on both sides as the same request", async () => {
+      const payment = makePayment({ status: PaymentStatus.CAPTURED });
+      payment.booking.customer.phoneNumber = null;
+      paymentRepository.findOne.mockResolvedValue(payment);
+      const { phoneNumber: _phoneNumber, ...withoutPhone } = dto;
+
+      await expect(
+        service.startWalkInPayment(withoutPhone, shop, "key-1"),
+      ).resolves.toMatchObject({ id: "payment-1" });
+    });
+
+    it.each([
+      ["service", { serviceId: "service-2" }],
+      ["name", { firstName: "Ola" }],
+      ["phone number", { phoneNumber: "999 99 999" }],
+    ])("rejects a reused idempotency key with a different %s", async (_label, change) => {
+      paymentRepository.findOne.mockResolvedValue(makePayment());
+
+      await expect(
+        service.startWalkInPayment({ ...dto, ...change }, shop, "key-1"),
+      ).rejects.toThrow(UnprocessableEntityException);
+    });
+
+    it("answers with the winner's payment when a concurrent request used the same key", async () => {
+      const duplicate = new QueryFailedError("INSERT", [], {
+        code: "23505",
+        constraint: "UQ_payments_idempotency_key",
+      } as unknown as Error);
+      paymentRepository.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(makePayment({ status: PaymentStatus.CAPTURED }));
+      paymentRepository.manager.transaction.mockRejectedValueOnce(duplicate);
+
+      const result = await service.startWalkInPayment(dto, shop, "key-1");
+
+      expect(result.status).toBe(PaymentStatus.CAPTURED);
+      expect(provider.createPayment).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["another unique index", { code: "23505", constraint: "other" }, "key-1"],
+      ["a request without a key", { code: "23505", constraint: "UQ_payments_idempotency_key" }, undefined],
+    ])("rethrows a unique violation on %s", async (_label, driverError, key) => {
+      const error = new QueryFailedError("INSERT", [], driverError as unknown as Error);
+      paymentRepository.findOne.mockResolvedValue(null);
+      paymentRepository.manager.transaction.mockRejectedValueOnce(error);
+
+      await expect(service.startWalkInPayment(dto, shop, key)).rejects.toBe(error);
+    });
+
+    it("rethrows the unique violation if the winning payment cannot be read", async () => {
+      const error = new QueryFailedError("INSERT", [], {
+        code: "23505",
+        constraint: "UQ_payments_idempotency_key",
+      } as unknown as Error);
+      paymentRepository.findOne.mockResolvedValue(null);
+      paymentRepository.manager.transaction.mockRejectedValueOnce(error);
+
+      await expect(service.startWalkInPayment(dto, shop, "key-1")).rejects.toBe(error);
     });
 
     it("rethrows HTTP errors from the provider unchanged", async () => {
@@ -268,7 +375,7 @@ describe("PaymentsService", () => {
 
       expect(paymentRepository.update).toHaveBeenCalledWith(
         { id: "payment-1" },
-        { providerReference: "fake_ref" },
+        { providerReference: "fake_ref", redirectUrl: null },
       );
       expect(bookingRepository.update).not.toHaveBeenCalled();
     });
@@ -414,6 +521,58 @@ describe("PaymentsService", () => {
           where: { providerReference: "fake_ref", provider: "fake" },
         }),
       );
+    });
+  });
+
+  describe("webhook lookup by our payment id", () => {
+    const paymentId = "3f2c4b8e-1a6d-4e5f-9b7c-2d8e0f1a3b4c";
+
+    it("finds a payment whose provider reference is not stored yet", async () => {
+      provider.parseWebhook.mockResolvedValue({
+        providerReference: "fake_new",
+        paymentId,
+        status: PaymentStatus.CAPTURED,
+      });
+      paymentRepository.findOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(makePayment({ providerReference: null }));
+
+      await service.handleWebhook("fake", {}, Buffer.from("{}"));
+
+      expect(paymentRepository.findOne).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: { id: paymentId, provider: "fake" } }),
+      );
+      expect(paymentRepository.update).toHaveBeenCalledWith(
+        { id: "payment-1", status: PaymentStatus.PENDING },
+        expect.objectContaining({ status: PaymentStatus.CAPTURED, providerReference: "fake_new" }),
+      );
+    });
+
+    it("rejects a payment id that belongs to another provider reference", async () => {
+      provider.parseWebhook.mockResolvedValue({
+        providerReference: "fake_other",
+        paymentId,
+        status: PaymentStatus.CAPTURED,
+      });
+      paymentRepository.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(makePayment());
+
+      await expect(service.handleWebhook("fake", {}, Buffer.from("{}"))).rejects.toThrow(
+        "Unknown payment",
+      );
+    });
+
+    it("does not query by an id that is not a UUID", async () => {
+      provider.parseWebhook.mockResolvedValue({
+        providerReference: "fake_other",
+        paymentId: "not-a-uuid",
+        status: PaymentStatus.CAPTURED,
+      });
+      paymentRepository.findOne.mockResolvedValue(null);
+
+      await expect(service.handleWebhook("fake", {}, Buffer.from("{}"))).rejects.toThrow(
+        "Unknown payment",
+      );
+      expect(paymentRepository.findOne).toHaveBeenCalledTimes(1);
     });
   });
 

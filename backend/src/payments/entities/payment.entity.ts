@@ -27,6 +27,9 @@ export const decimalTransformer: ValueTransformer = {
     value === null ? null : Number(value),
 };
 
+/** Unique index name, matched when a concurrent insert with the same key fails. */
+export const PAYMENT_IDEMPOTENCY_KEY_INDEX = "UQ_payments_idempotency_key";
+
 @Entity("payments")
 export class Payment {
   @PrimaryGeneratedColumn("uuid")
@@ -65,6 +68,15 @@ export class Payment {
 
   @Column({ name: "failure_reason", type: "text", nullable: true })
   failureReason!: string | null;
+
+  /** Where the customer finishes paying, for redirect-based providers; returned again on retries. */
+  @Column({ name: "redirect_url", type: "text", nullable: true })
+  redirectUrl!: string | null;
+
+  /** The client's `Idempotency-Key`: a repeated request returns this payment instead of creating another. */
+  @Index(PAYMENT_IDEMPOTENCY_KEY_INDEX, { unique: true })
+  @Column({ name: "idempotency_key", type: "varchar", length: 255, nullable: true })
+  idempotencyKey!: string | null;
 
   @CreateDateColumn({ name: "created_at" })
   createdAt!: Date;

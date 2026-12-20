@@ -26,8 +26,28 @@ describe("PaymentsController", () => {
     await expect(
       controller.start(dto, { shop } as unknown as Request & { shop: ShopCode }),
     ).resolves.toBe(response);
-    expect(paymentsService.startWalkInPayment).toHaveBeenCalledWith(dto, shop);
+    expect(paymentsService.startWalkInPayment).toHaveBeenCalledWith(dto, shop, undefined);
   });
+
+  it("passes a valid idempotency key through", async () => {
+    const shop = { code: "SHOP123" } as ShopCode;
+    const key = "3f2c4b8e-1a6d-4e5f-9b7c-2d8e0f1a3b4c";
+
+    await controller.start(dto, { shop } as unknown as Request & { shop: ShopCode }, key);
+
+    expect(paymentsService.startWalkInPayment).toHaveBeenCalledWith(dto, shop, key);
+  });
+
+  it.each([["an empty key", ""], ["a key with spaces", "a b"], ["an overlong key", "k".repeat(256)]])(
+    "rejects %s",
+    async (_label, key) => {
+      const shop = { code: "SHOP123" } as ShopCode;
+      await expect(
+        controller.start(dto, { shop } as unknown as Request & { shop: ShopCode }, key),
+      ).rejects.toThrow(BadRequestException);
+      expect(paymentsService.startWalkInPayment).not.toHaveBeenCalled();
+    },
+  );
 
   it("requires shop information", async () => {
     await expect(controller.start(dto, {} as Request)).rejects.toThrow(

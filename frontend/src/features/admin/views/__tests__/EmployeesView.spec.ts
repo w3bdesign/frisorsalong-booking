@@ -75,14 +75,21 @@ describe('EmployeesView', () => {
   })
 
   it('shows the loading state', () => {
-    const { wrapper } = mountView({ loading: true })
+    const { wrapper } = mountView({ employees: [], loading: true })
 
     expect(wrapper.text()).toContain('Laster ansatte...')
     expect(wrapper.find('table').exists()).toBe(false)
   })
 
+  it('keeps the table (and its buttons) while an action is loading or has failed', () => {
+    const { wrapper } = mountView({ employees: [employee('e1', 'Ola')], loading: true, error: 'Feil' })
+
+    expect(wrapper.text()).not.toContain('Laster ansatte...')
+    expect(wrapper.find('table').exists()).toBe(true)
+  })
+
   it('shows the error state', () => {
-    const { wrapper } = mountView({ error: 'Kunne ikke hente ansatte' })
+    const { wrapper } = mountView({ employees: [], error: 'Kunne ikke hente ansatte' })
 
     expect(wrapper.find('.text-red-700').text()).toBe('Kunne ikke hente ansatte')
   })

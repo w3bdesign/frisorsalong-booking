@@ -5,7 +5,7 @@ import {
   Logger,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository, MoreThan, In, Between } from "typeorm";
+import { Repository, MoreThan, In, Between, EntityManager } from "typeorm";
 import { Booking, BookingStatus } from "./entities/booking.entity";
 import { CreateBookingDto } from "./dto/create-booking.dto";
 import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
@@ -14,11 +14,12 @@ import {
   UpcomingCountResponseDto,
   UpcomingCustomerDto,
 } from "./dto/upcoming-count-response.dto";
-import { UsersService } from "../users/users.service";
 import { EmployeesService } from "../employees/employees.service";
 import { ServicesService } from "../services/services.service";
 import { ShopCode } from "../shops/entities/shop-code.entity";
-import { UserRole } from "../users/entities/user.entity";
+import { UsersService } from "../users/users.service";
+import { User, UserRole } from "../users/entities/user.entity";
+import { lockEmployeeSchedule } from "./employee-schedule-lock";
 
 @Injectable()
 export class BookingsService {
@@ -36,23 +37,24 @@ export class BookingsService {
    * Creates a walk-in booking with the least busy active employee. The price is
    * always taken from the service, never from the client. Walk-ins paid at the
    * counter start as PENDING; the online payment flow passes AWAITING_PAYMENT.
+   *
+   * The temporary customer and the booking are written in one transaction:
+   * `manager` joins the caller's (the payment flow adds its payment to it),
+   * otherwise a new one is started.
    */
   async createWalkIn(
     createWalkInBookingDto: CreateWalkInBookingDto,
     shop: ShopCode,
     status: BookingStatus = BookingStatus.PENDING,
+    manager?: EntityManager,
   ): Promise<Booking> {
-    const { serviceId, firstName, phoneNumber } = createWalkInBookingDto;
+    if (!manager) {
+      return this.bookingRepository.manager.transaction((transaction) =>
+        this.createWalkIn(createWalkInBookingDto, shop, status, transaction),
+      );
+    }
 
-    // Create temporary customer for walk-in
-    const customer = await this.usersService.create({
-      firstName,
-      lastName: "Walk-in",
-      email: `walkin_${Date.now()}@temp.com`,
-      password: Math.random().toString(36),
-      phoneNumber,
-      role: UserRole.CUSTOMER,
-    });
+    const { serviceId, firstName, phoneNumber } = createWalkInBookingDto;
 
     // Verify service exists (findOne throws NotFoundException if not found)
     const service = await this.servicesService.findOne(serviceId);
@@ -78,23 +80,37 @@ export class BookingsService {
     );
     const selectedEmployee = sortedEmployeeBookings[0].employee;
 
+    // Create temporary customer for walk-in
+    const users = manager.getRepository(User);
+    const customer = await users.save(
+      users.create({
+        firstName,
+        lastName: "Walk-in",
+        email: `walkin_${Date.now()}@temp.com`,
+        password: Math.random().toString(36),
+        phoneNumber,
+        role: UserRole.CUSTOMER,
+      }),
+    );
+
     // Calculate start and end times
     const startDate = new Date();
     const endDate = new Date(startDate.getTime() + service.duration * 60000);
 
     // Create and save the booking
-    const booking = this.bookingRepository.create({
-      customer,
-      employee: selectedEmployee,
-      service,
-      startTime: startDate,
-      endTime: endDate,
-      notes: `Walk-in booking from ${shop.shopName}`,
-      totalPrice: service.price,
-      status,
-    });
-
-    const saved: Booking = await this.bookingRepository.save(booking);
+    const bookings = manager.getRepository(Booking);
+    const saved: Booking = await bookings.save(
+      bookings.create({
+        customer,
+        employee: selectedEmployee,
+        service,
+        startTime: startDate,
+        endTime: endDate,
+        notes: `Walk-in booking from ${shop.shopName}`,
+        totalPrice: service.price,
+        status,
+      }),
+    );
     return saved;
   }
 
@@ -131,31 +147,38 @@ export class BookingsService {
     const startDate = new Date(startTime);
     const endDate = new Date(startDate.getTime() + service.duration * 60000);
 
-    // Check if employee is available
-    const isAvailable = await this.employeesService.isAvailable(
-      employeeId,
-      startDate,
-      endDate,
-    );
+    // Check availability and insert while holding the employee's schedule
+    // lock, so two concurrent requests cannot both take the same slot.
+    return this.bookingRepository.manager.transaction(async (manager) => {
+      await lockEmployeeSchedule(manager, employeeId);
 
-    if (!isAvailable) {
-      throw new BadRequestException("Employee is not available at this time");
-    }
+      const isAvailable = await this.employeesService.isAvailable(
+        employeeId,
+        startDate,
+        endDate,
+        undefined,
+        manager,
+      );
 
-    // Create and save the booking
-    const booking = this.bookingRepository.create({
-      customer,
-      employee,
-      service,
-      startTime: startDate,
-      endTime: endDate,
-      notes,
-      totalPrice: service.price,
-      status: BookingStatus.PENDING,
+      if (!isAvailable) {
+        throw new BadRequestException("Employee is not available at this time");
+      }
+
+      const bookings = manager.getRepository(Booking);
+      const saved: Booking = await bookings.save(
+        bookings.create({
+          customer,
+          employee,
+          service,
+          startTime: startDate,
+          endTime: endDate,
+          notes,
+          totalPrice: service.price,
+          status: BookingStatus.PENDING,
+        }),
+      );
+      return saved;
     });
-
-    const saved: Booking = await this.bookingRepository.save(booking);
-    return saved;
   }
 
   async findOne(id: string): Promise<Booking> {
@@ -177,18 +200,32 @@ export class BookingsService {
   ): Promise<Booking> {
     const booking = await this.findOne(id);
 
-    // If updating start time, recalculate end time
-    if (updateBookingDto.startTime) {
-      const startDate = new Date(updateBookingDto.startTime);
-      const service = await this.servicesService.findOne(booking.service.id);
-      const endDate = new Date(startDate.getTime() + service.duration * 60000);
+    // Apply only the editable fields; startTime is handled below.
+    const { status, notes, cancellationReason } = updateBookingDto;
+    if (status !== undefined) booking.status = status;
+    if (notes !== undefined) booking.notes = notes;
+    if (cancellationReason !== undefined) booking.cancellationReason = cancellationReason;
 
-      // Check employee availability for new time
+    if (!updateBookingDto.startTime) {
+      const saved: Booking = await this.bookingRepository.save(booking);
+      return saved;
+    }
+
+    // Moving the booking: recalculate the end time and re-check availability
+    // under the employee's schedule lock, as in create().
+    const startDate = new Date(updateBookingDto.startTime);
+    const service = await this.servicesService.findOne(booking.service.id);
+    const endDate = new Date(startDate.getTime() + service.duration * 60000);
+
+    return this.bookingRepository.manager.transaction(async (manager) => {
+      await lockEmployeeSchedule(manager, booking.employee.id);
+
       const isAvailable = await this.employeesService.isAvailable(
         booking.employee.id,
         startDate,
         endDate,
         id, // Exclude current booking from availability check
+        manager,
       );
 
       if (!isAvailable) {
@@ -197,16 +234,9 @@ export class BookingsService {
 
       booking.startTime = startDate;
       booking.endTime = endDate;
-    }
-
-    // Apply only the editable fields; startTime was handled above.
-    const { status, notes, cancellationReason } = updateBookingDto;
-    if (status !== undefined) booking.status = status;
-    if (notes !== undefined) booking.notes = notes;
-    if (cancellationReason !== undefined) booking.cancellationReason = cancellationReason;
-
-    const saved: Booking = await this.bookingRepository.save(booking);
-    return saved;
+      const saved: Booking = await manager.getRepository(Booking).save(booking);
+      return saved;
+    });
   }
 
   async cancel(id: string, reason: string): Promise<Booking> {
