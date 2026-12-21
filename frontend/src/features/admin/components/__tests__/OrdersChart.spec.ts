@@ -131,11 +131,10 @@ describe('OrdersChart', () => {
     expect(ChartMock).not.toHaveBeenCalled()
   })
 
-  it('exposes the chart as an image named by its title', () => {
+  it('is a figure captioned with the chart title', () => {
     const wrapper = mount(OrdersChart, { props: { orders: [] } })
 
-    const canvas = wrapper.find('canvas')
-    expect(canvas.attributes('role')).toBe('img')
-    expect(canvas.attributes('aria-label')).toBe('Omsetning per time')
+    expect(wrapper.find('figure figcaption').text()).toBe('Omsetning per time')
+    expect(wrapper.find('canvas').attributes('role')).toBeUndefined()
   })
 })

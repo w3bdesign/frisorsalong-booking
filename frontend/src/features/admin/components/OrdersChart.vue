@@ -1,8 +1,9 @@
 <template>
   <!-- Chart.js needs a sized, relative parent when maintainAspectRatio is off. -->
-  <div class="relative h-64 bg-white rounded-lg sm:h-80">
-    <canvas ref="chartRef" role="img" :aria-label="chartTitle"></canvas>
-  </div>
+  <figure class="relative h-64 bg-white rounded-lg sm:h-80">
+    <figcaption class="sr-only">{{ chartTitle }}</figcaption>
+    <canvas ref="chartRef"></canvas>
+  </figure>
 </template>
 
 <script setup lang="ts">

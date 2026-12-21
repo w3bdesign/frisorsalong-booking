@@ -84,103 +84,92 @@
         Ingen fullførte bestillinger funnet for valgte filtre.
       </div>
 
-      <!-- Orders Table -->
-      <section
-        v-else
-        class="bg-white shadow-sm rounded-lg overflow-x-auto"
-        aria-label="Fullførte bestillinger"
-        tabindex="0"
-      >
-        <table class="min-w-full divide-y divide-gray-200">
-          <thead class="bg-gray-50">
-            <tr>
-              <th
-                scope="col"
-                class="px-4 py-3 sm:px-6 text-left text-xs font-medium text-gray-600 uppercase tracking-wider"
-              >
-                Kunde
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 sm:px-6 text-left text-xs font-medium text-gray-600 uppercase tracking-wider"
-              >
-                Ansatt
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 sm:px-6 text-left text-xs font-medium text-gray-600 uppercase tracking-wider"
-              >
-                Tjeneste
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 sm:px-6 text-left text-xs font-medium text-gray-600 uppercase tracking-wider"
-              >
-                Varighet
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 sm:px-6 text-left text-xs font-medium text-gray-600 uppercase tracking-wider"
-              >
-                Pris
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 sm:px-6 text-left text-xs font-medium text-gray-600 uppercase tracking-wider"
-              >
-                Fullført
-              </th>
-              <th
-                scope="col"
-                class="px-4 py-3 sm:px-6 text-left text-xs font-medium text-gray-600 uppercase tracking-wider"
-              >
-                Notater
-              </th>
-            </tr>
-          </thead>
-          <tbody class="bg-white divide-y divide-gray-200">
-            <tr v-for="order in filteredOrders" :key="order.id">
-              <td class="px-4 py-4 sm:px-6 whitespace-nowrap text-sm text-gray-900">
-                {{ order.booking.customer.firstName }}
-                {{ order.booking.customer.lastName }}
-              </td>
-              <td class="px-4 py-4 sm:px-6 whitespace-nowrap text-sm text-gray-900">
-                {{ order.booking.employee.user.firstName }}
-                {{ order.booking.employee.user.lastName }}
-              </td>
-              <td class="px-4 py-4 sm:px-6 whitespace-nowrap text-sm text-gray-900">
-                {{ order.booking.service.name }}
-              </td>
-              <td class="px-4 py-4 sm:px-6 whitespace-nowrap text-sm text-gray-900">
-                {{ order.booking.service.duration }} minutter
-              </td>
-              <td class="px-4 py-4 sm:px-6 whitespace-nowrap text-sm text-gray-900">
-                {{ formatPrice(order.totalAmount) }}
-              </td>
-              <td class="px-4 py-4 sm:px-6 whitespace-nowrap text-sm text-gray-900">
-                {{ formatTime(order.completedAt) }}
-              </td>
-              <td class="px-4 py-4 sm:px-6 min-w-64 text-sm text-gray-900">
-                {{ order.notes || "-" }}
-              </td>
-            </tr>
-            <!-- Total Row -->
-            <tr class="bg-gray-50">
-              <td
-                colspan="4"
-                class="px-4 py-4 sm:px-6 whitespace-nowrap text-sm font-medium text-gray-900"
-              >
-                Total
-              </td>
-              <td
-                class="px-4 py-4 sm:px-6 whitespace-nowrap text-sm font-medium text-gray-900"
-              >
-                {{ formatPrice(totalAmount) }}
-              </td>
-              <td colspan="2"></td>
-            </tr>
-          </tbody>
-        </table>
+      <!-- Orders: cards on phones and iPad portrait, a table from lg up. The table
+           fits without horizontal scrolling, so it needs no focusable scroll region. -->
+      <section v-else aria-label="Fullførte bestillinger">
+        <ul class="space-y-3 lg:hidden" data-test="order-cards">
+          <li
+            v-for="order in filteredOrders"
+            :key="order.id"
+            class="rounded-lg bg-white p-4 shadow-sm ring-1 ring-black/5"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="font-semibold text-gray-900">
+                  {{ order.booking.customer.firstName }} {{ order.booking.customer.lastName }}
+                </p>
+                <p class="text-sm text-gray-600">
+                  {{ order.booking.service.name }} · {{ order.booking.service.duration }} minutter
+                </p>
+                <p class="text-sm text-gray-600">
+                  {{ order.booking.employee.user.firstName }} {{ order.booking.employee.user.lastName }}
+                </p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="font-semibold text-gray-900">{{ formatPrice(order.totalAmount) }}</p>
+                <p class="text-sm text-gray-600">{{ formatTime(order.completedAt) }}</p>
+              </div>
+            </div>
+            <p v-if="order.notes" class="mt-2 text-sm text-gray-700">{{ order.notes }}</p>
+          </li>
+          <li
+            class="flex justify-between rounded-lg bg-gray-50 p-4 text-sm font-medium text-gray-900 ring-1 ring-black/5"
+          >
+            <span>Total</span>
+            <span>{{ formatPrice(totalAmount) }}</span>
+          </li>
+        </ul>
+
+        <div class="hidden lg:block rounded-lg bg-white shadow-sm">
+          <table class="w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Kunde</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Ansatt</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Tjeneste</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Varighet</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Pris</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Fullført</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Notater</th>
+              </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+              <tr v-for="order in filteredOrders" :key="order.id">
+                <td class="px-4 py-4 text-sm text-gray-900">
+                  {{ order.booking.customer.firstName }}
+                  {{ order.booking.customer.lastName }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900">
+                  {{ order.booking.employee.user.firstName }}
+                  {{ order.booking.employee.user.lastName }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900">
+                  {{ order.booking.service.name }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
+                  {{ order.booking.service.duration }} minutter
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
+                  {{ formatPrice(order.totalAmount) }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
+                  {{ formatTime(order.completedAt) }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900">
+                  {{ order.notes || "-" }}
+                </td>
+              </tr>
+              <!-- Total Row -->
+              <tr class="bg-gray-50">
+                <td colspan="4" class="px-4 py-4 text-sm text-gray-900 font-medium">Total</td>
+                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap font-medium">
+                  {{ formatPrice(totalAmount) }}
+                </td>
+                <td colspan="2"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   </div>
