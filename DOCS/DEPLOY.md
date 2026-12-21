@@ -36,6 +36,12 @@ Fill in `.env`. Generate every secret, never reuse one:
 The shop code the customer pages send is built into the frontend image
 (`VITE_SHOP_CODE`, default `SHOP123`) and seeded from `SHOP_CODE`; keep them the same.
 
+Privacy: every night at 03:30 the API anonymises walk-ins older than 30 days
+(name "Anonym", phone number removed; bookings and orders stay for the
+accounts). The customer page `/personvern` tells customers this. The salon is
+the data controller and you process the data for it, so sign a data
+processing agreement (databehandleravtale) with the owner before launch.
+
 ## 3. Start
 
 ```bash

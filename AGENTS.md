@@ -61,6 +61,7 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 - `RequestWithShop` extends the Express Request with the `shop` property.
 - `User` hashes passwords in `@BeforeInsert`/`@BeforeUpdate` but skips values that are already bcrypt hashes; seeds may pass either.
 - The salon runs on Norwegian time whatever the server's time zone is. In the backend, "today", weekdays and times of day come from `backend/src/config/time.ts` (`startOfOsloDay`, `startOfNextOsloDay`, `osloWeekdayAndMinutes`), never `getHours`/`getDay`/`new Date(y, m, d)`. Timestamp columns are `timestamptz`. Frontend `Intl.DateTimeFormat` calls set `timeZone: 'Europe/Oslo'`.
+- Walk-in customers are anonymised in place every night after `WALKIN_RETENTION_DAYS` (default 30; `users/walk-in-retention.service.ts`, `@nestjs/schedule`), matched by their `walkin_…@temp.com` email. The customer page `/personvern` states the 30 days, so change both together.
 - Postgres TLS is on by default (hosted databases); set `DATABASE_SSL=false` for local or Docker Postgres.
 - Process entry points are one-liners: `backend/src/main.ts` → `bootstrap.ts`, `backend/src/database/seeds/seed.ts` → `run-seeds.ts`. Put logic in the latter so it stays testable; only the entry files are excluded from coverage.
 
