@@ -235,6 +235,7 @@ const formatDateTime = (dateTime: string) => {
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "Europe/Oslo",
     }).format(date);
   } catch (error) {
     console.error("Error formatting date:", error);

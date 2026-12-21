@@ -106,17 +106,17 @@ describe('BookingDetailsModal', () => {
     const text = wrapper.find('[data-test="payment"]').text()
     expect(text).toContain('Betalt')
     expect(text).toContain('299')
-    expect(text).toContain('via fake')
+    expect(text).toContain('via testbetaling')
     expect(wrapper.find('.text-red-600').exists()).toBe(false)
   })
 
-  it('shows the failure reason and raw status for unknown statuses', async () => {
+  it('shows the failure reason, raw unknown statuses and real provider names', async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: {
         status: 'weird',
         amount: 100,
         currency: 'NOK',
-        provider: 'fake',
+        provider: 'Vipps',
         failureReason: 'Kortet ble avvist',
       },
     })
@@ -125,6 +125,7 @@ describe('BookingDetailsModal', () => {
 
     const text = wrapper.find('[data-test="payment"]').text()
     expect(text).toContain('weird')
+    expect(text).toContain('via Vipps')
     expect(wrapper.find('.text-red-600').text()).toBe('Kortet ble avvist')
   })
 

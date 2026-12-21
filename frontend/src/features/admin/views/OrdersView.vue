@@ -250,6 +250,7 @@ function formatTime(dateString: string): string {
     return new Intl.DateTimeFormat("nb-NO", {
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "Europe/Oslo",
     }).format(date);
   } catch (error) {
     console.error("Error formatting time:", error);

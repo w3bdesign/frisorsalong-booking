@@ -68,7 +68,7 @@
             <dd v-else-if="payment" class="mt-1 text-sm text-gray-900" data-test="payment">
               {{ paymentStatusText(payment.status) }} ·
               {{ formatAmount(payment.amount, payment.currency) }} ·
-              via {{ payment.provider }}
+              via {{ providerName(payment.provider) }}
               <span v-if="payment.failureReason" class="block text-red-600">
                 {{ payment.failureReason }}
               </span>
@@ -152,6 +152,10 @@ const PAYMENT_STATUS_TEXT = new Map<string, string>([
 
 const paymentStatusText = (status: string): string => PAYMENT_STATUS_TEXT.get(status) ?? status;
 
+// Staff see a readable name; real providers (Vipps, Stripe) are shown as they are.
+const PROVIDER_NAMES = new Map<string, string>([['fake', 'testbetaling']]);
+const providerName = (provider: string): string => PROVIDER_NAMES.get(provider) ?? provider;
+
 const formatAmount = (amount: number, currency: string): string =>
   new Intl.NumberFormat('nb-NO', { style: 'currency', currency }).format(amount);
 
@@ -201,7 +205,8 @@ const formatDateTime = (dateString: string | undefined): string => {
       month: 'long',
       day: 'numeric',
       hour: '2-digit',
-      minute: '2-digit'
+      minute: '2-digit',
+      timeZone: 'Europe/Oslo',
     }).format(date);
   } catch (error) {
     console.error('Error formatting date:', error);
