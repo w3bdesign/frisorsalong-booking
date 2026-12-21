@@ -4,7 +4,28 @@ import { Employee } from "../../employees/entities/employee.entity";
 import { Service } from "../../services/entities/service.entity";
 import { Booking, BookingStatus } from "../../bookings/entities/booking.entity";
 import * as bcrypt from "bcrypt";
-import { faker } from '@faker-js/faker';
+// Norwegian names for the sample customers.
+import { fakerNB_NO as faker } from '@faker-js/faker';
+
+// Sample text shown in the admin panel, so it is Norwegian like the rest of the UI.
+const BOOKING_NOTES = [
+  "Kort i nakken, litt lengre på toppen.",
+  "Ønsker å beholde lengden.",
+  "Første gang hos oss.",
+  "Vil gjerne ha skjegget formet.",
+  "Allergisk mot parfymerte produkter.",
+] as const;
+
+const CANCELLATION_REASONS = [
+  "Kunden ble syk.",
+  "Kunden kunne ikke komme likevel.",
+  "Avbestilt av salongen.",
+  "Ny time avtalt.",
+] as const;
+
+function pick(texts: readonly string[]): string {
+  return texts[faker.number.int({ max: texts.length - 1 })];
+}
 
 interface StatusDistribution {
   total: number;
@@ -91,7 +112,7 @@ function buildBooking(
     startTime,
     endTime,
     status,
-    notes: faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.7 }),
+    notes: faker.helpers.maybe(() => pick(BOOKING_NOTES), { probability: 0.7 }),
     totalPrice: service.price,
     reminderSent: startTime < now,
   };
@@ -113,7 +134,7 @@ function addCancellationDetails(
     : [now, startTime];
 
   booking.cancelledAt = faker.date.between({ from: fromDate, to: toDate });
-  booking.cancellationReason = faker.lorem.sentence();
+  booking.cancellationReason = pick(CANCELLATION_REASONS);
 }
 
 function computeStatusDistribution(bookings: Booking[]): StatusDistribution {

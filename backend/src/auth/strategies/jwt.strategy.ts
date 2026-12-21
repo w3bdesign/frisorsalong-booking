@@ -56,7 +56,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
       if (!this.isValidPayload(payload)) {
         console.log("JWT Strategy - Invalid payload");
-        throw new UnauthorizedException("Invalid token payload");
+        throw new UnauthorizedException("Ugyldig innhold i token");
       }
 
       const user = await this.usersRepository.findOne({
@@ -66,12 +66,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
       if (!user) {
         console.log("JWT Strategy - User not found:", payload.sub);
-        throw new UnauthorizedException("User not found");
+        throw new UnauthorizedException("Fant ikke brukeren");
       }
 
       if (!this.isValidUser(user)) {
         console.log("JWT Strategy - Invalid user data:", user);
-        throw new UnauthorizedException("Invalid user data");
+        throw new UnauthorizedException("Ugyldige brukerdata");
       }
 
       console.log("JWT Strategy - Found User:", user);
@@ -90,7 +90,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw error;
       }
       throw new UnauthorizedException(
-        error instanceof Error ? error.message : "Token validation failed"
+        error instanceof Error ? error.message : "Validering av token feilet"
       );
     }
   }

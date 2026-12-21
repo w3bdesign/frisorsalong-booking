@@ -17,25 +17,25 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
 
     // Check if Authorization header exists and is properly formatted
     if (!authHeader) {
-      throw new UnauthorizedException('Missing Authorization header');
+      throw new UnauthorizedException('Authorization-header mangler');
     }
 
     if (typeof authHeader !== 'string') {
-      throw new UnauthorizedException('Invalid Authorization header format');
+      throw new UnauthorizedException('Ugyldig format på Authorization-header');
     }
 
     if (!authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Authorization header must start with "Bearer "');
+      throw new UnauthorizedException('Authorization-header må starte med "Bearer "');
     }
 
     const parts = authHeader.split(' ');
     if (parts.length !== 2) {
-      throw new UnauthorizedException('Invalid Authorization header format');
+      throw new UnauthorizedException('Ugyldig format på Authorization-header');
     }
 
     const [, token] = parts;
     if (!token || typeof token !== 'string') {
-      throw new UnauthorizedException('Token not provided');
+      throw new UnauthorizedException('Token mangler');
     }
 
     // Add debug logging
@@ -55,7 +55,7 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
       return result;
     } catch (error) {
       this.logger.error('Error in canActivate:', error);
-      throw new UnauthorizedException('Authentication failed');
+      throw new UnauthorizedException('Autentisering feilet');
     }
   }
 
@@ -76,9 +76,9 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
     if (info instanceof Error) {
       switch (info.name) {
         case 'JsonWebTokenError':
-          throw new UnauthorizedException('Invalid token format');
+          throw new UnauthorizedException('Ugyldig tokenformat');
         case 'TokenExpiredError':
-          throw new UnauthorizedException('Token has expired');
+          throw new UnauthorizedException('Tokenet har utløpt');
       }
     }
 
@@ -87,7 +87,7 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
     }
 
     if (!user) {
-      throw new UnauthorizedException('User not authenticated');
+      throw new UnauthorizedException('Brukeren er ikke autentisert');
     }
 
     return user;

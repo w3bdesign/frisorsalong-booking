@@ -52,7 +52,7 @@ describe('createAdminUser', () => {
       email: 'admin@example.com',
       password: 'hashed-password',
       firstName: 'Admin',
-      lastName: 'User',
+      lastName: 'Bruker',
       role: UserRole.ADMIN,
     };
     (mockUserRepository.create as jest.Mock).mockReturnValue(mockCreatedUser);
@@ -73,7 +73,7 @@ describe('createAdminUser', () => {
       email: 'admin@example.com',
       password: 'hashed-password',
       firstName: 'Admin',
-      lastName: 'User',
+      lastName: 'Bruker',
       role: UserRole.ADMIN,
     });
 

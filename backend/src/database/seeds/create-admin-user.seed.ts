@@ -27,7 +27,7 @@ export const createAdminUser = async (dataSource: DataSource): Promise<void> => 
         email: adminEmail,
         password: hashedPassword,
         firstName: "Admin",
-        lastName: "User",
+        lastName: "Bruker",
         role: UserRole.ADMIN,
       });
 

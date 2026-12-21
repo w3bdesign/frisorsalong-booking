@@ -44,7 +44,7 @@ export class AuthController {
   })
   @ApiResponse({
     status: 409,
-    description: "Email already exists",
+    description: "E-postadressen er allerede i bruk",
   })
   @ApiResponse({
     status: 429,

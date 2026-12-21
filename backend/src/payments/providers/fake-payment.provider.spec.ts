@@ -96,7 +96,7 @@ describe("FakePaymentProvider", () => {
         request("00000000"),
       );
       await expect(provider.refund(providerReference)).rejects.toThrow(
-        "Only captured payments can be refunded",
+        "Bare gjennomførte betalinger kan refunderes",
       );
     });
   });
@@ -146,7 +146,7 @@ describe("FakePaymentProvider", () => {
 
       await expect(
         provider.parseWebhook(signed(body), Buffer.from(body)),
-      ).rejects.toThrow("missing fields");
+      ).rejects.toThrow("mangler felt");
     });
 
     it("passes a failure reason through", async () => {
@@ -207,7 +207,7 @@ describe("FakePaymentProvider", () => {
       const body = "not json";
       await expect(
         provider.parseWebhook(signed(body), Buffer.from(body)),
-      ).rejects.toThrow("Webhook body is not valid JSON");
+      ).rejects.toThrow("Webhook-innholdet er ikke gyldig JSON");
     });
 
     it.each([
@@ -221,7 +221,7 @@ describe("FakePaymentProvider", () => {
     ])("rejects a body with %s", async (_label, body) => {
       await expect(
         provider.parseWebhook(signed(body), Buffer.from(body)),
-      ).rejects.toThrow("Webhook body is missing fields");
+      ).rejects.toThrow("Webhook-innholdet mangler felt");
     });
   });
 

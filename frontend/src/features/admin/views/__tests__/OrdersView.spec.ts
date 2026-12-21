@@ -163,6 +163,28 @@ describe('OrdersView', () => {
     expect(chartOrders(wrapper)).toEqual(['o1', 'o2'])
   })
 
+  it('shows one card per order with notes only when present, then the total', () => {
+    const { wrapper } = mountView({
+      orders: [
+        order('o1', { totalAmount: '250.00', notes: 'Fornøyd kunde' }),
+        order('o2', { totalAmount: '99.50' }),
+      ],
+      employees: [employee('e1', 'Ola')],
+    })
+
+    const cards = wrapper.findAll('[data-test="order-cards"] li')
+    expect(cards).toHaveLength(3)
+    expect(cards[0].text()).toContain('Kunde o1')
+    expect(cards[0].text()).toContain('Standard Klipp · 30 minutter')
+    expect(cards[0].text()).toContain('Ola Nordmann')
+    expect(cards[0].text()).toContain('250,00')
+    expect(cards[0].text()).toContain('Fornøyd kunde')
+    expect(cards[1].text()).not.toContain('Fornøyd kunde')
+    expect(cards[2].text()).toContain('Total')
+    expect(cards[2].text()).toContain('349,50')
+    expect(wrapper.find('section').attributes('tabindex')).toBeUndefined()
+  })
+
   it('filters by employee and by date, and can show all orders', async () => {
     const { wrapper } = mountView({
       orders: [

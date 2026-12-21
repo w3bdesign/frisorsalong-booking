@@ -55,27 +55,27 @@ describe('JwtAuthGuard', () => {
       {
         description: 'missing Authorization header',
         headers: {},
-        expectedError: 'Missing Authorization header'
+        expectedError: 'Authorization-header mangler'
       },
       {
         description: 'non-string Authorization header',
         headers: { authorization: ['Bearer token'] },
-        expectedError: 'Invalid Authorization header format'
+        expectedError: 'Ugyldig format på Authorization-header'
       },
       {
         description: 'wrong auth type',
         headers: { authorization: 'Basic token' },
-        expectedError: 'Authorization header must start with "Bearer "'
+        expectedError: 'Authorization-header må starte med "Bearer "'
       },
       {
         description: 'wrong format',
         headers: { authorization: 'Bearer token extra' },
-        expectedError: 'Invalid Authorization header format'
+        expectedError: 'Ugyldig format på Authorization-header'
       },
       {
         description: 'missing token',
         headers: { authorization: 'Bearer ' },
-        expectedError: 'Token not provided'
+        expectedError: 'Token mangler'
       }
     ];
 
@@ -144,7 +144,7 @@ describe('JwtAuthGuard', () => {
         .mockImplementation(() => undefined);
 
       expect(() => guard.canActivate(context)).toThrow(
-        new UnauthorizedException('Authentication failed'),
+        new UnauthorizedException('Autentisering feilet'),
       );
       expect(loggerSpy).toHaveBeenCalledWith('Error in canActivate:', expect.any(Error));
     });
@@ -196,21 +196,21 @@ describe('JwtAuthGuard', () => {
         description: 'user not authenticated',
         error: null,
         info: null,
-        expectedMessage: 'User not authenticated',
+        expectedMessage: 'Brukeren er ikke autentisert',
         expectedType: UnauthorizedException
       },
       {
         description: 'invalid token format',
         error: null,
         info: createJwtError('invalid token', 'JsonWebTokenError'),
-        expectedMessage: 'Invalid token format',
+        expectedMessage: 'Ugyldig tokenformat',
         expectedType: UnauthorizedException
       },
       {
         description: 'expired token',
         error: null,
         info: createJwtError('jwt expired', 'TokenExpiredError'),
-        expectedMessage: 'Token has expired',
+        expectedMessage: 'Tokenet har utløpt',
         expectedType: UnauthorizedException
       }
     ];

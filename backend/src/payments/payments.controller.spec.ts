@@ -78,6 +78,6 @@ describe("PaymentsController", () => {
   it("rejects a webhook without a body", async () => {
     await expect(
       controller.webhook("fake", {}, {} as RawBodyRequest<Request>),
-    ).rejects.toThrow("Missing request body");
+    ).rejects.toThrow("Forespørselen mangler innhold");
   });
 });

@@ -32,7 +32,7 @@ async function saveOrder(
     booking: booking,
     completedAt: new Date(),
     totalAmount: booking.totalPrice,
-    notes: `Order created for booking ${booking.id}`,
+    notes: "Betalt i salongen",
   });
 
 

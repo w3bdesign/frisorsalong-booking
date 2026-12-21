@@ -1,9 +1,10 @@
-import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { createHmac, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import request from "supertest";
 import { DataSource } from "typeorm";
+import { createValidationPipe } from "../src/config/validation";
 
 /**
  * End-to-end tests against a real PostgreSQL database.
@@ -76,9 +77,7 @@ describe("Frisørsalong API (e2e)", () => {
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = moduleRef.createNestApplication({ rawBody: true });
     app.setGlobalPrefix("api");
-    app.useGlobalPipes(
-      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
-    );
+    app.useGlobalPipes(createValidationPipe());
     await app.init();
     server = app.getHttpServer() as Server;
     dataSource = app.get(DataSource);

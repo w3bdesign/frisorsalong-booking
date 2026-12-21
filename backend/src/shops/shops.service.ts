@@ -16,7 +16,7 @@ export class ShopsService {
     });
 
     if (!shopCode) {
-      throw new UnauthorizedException("Invalid shop code");
+      throw new UnauthorizedException("Ugyldig salongkode");
     }
 
     // Check rate limiting
@@ -34,7 +34,7 @@ export class ShopsService {
 
     // Check if daily limit is reached
     if (shopCode.todayBookingCount >= shopCode.dailyBookingLimit) {
-      throw new UnauthorizedException("Daily booking limit reached");
+      throw new UnauthorizedException("Dagens grense for bestillinger er nådd");
     }
 
     // Update booking count and time

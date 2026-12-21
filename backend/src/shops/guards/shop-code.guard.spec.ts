@@ -125,6 +125,6 @@ describe('ShopCodeGuard', () => {
 
     await expect(
       guard.canActivate(createMockContext({ 'x-shop-code': 'TEST123' })),
-    ).rejects.toThrow(new UnauthorizedException('Invalid shop code'));
+    ).rejects.toThrow(new UnauthorizedException('Ugyldig salongkode'));
   });
 });

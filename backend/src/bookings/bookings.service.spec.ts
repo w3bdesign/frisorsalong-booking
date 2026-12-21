@@ -181,7 +181,7 @@ describe("BookingsService", () => {
 
       expect(result).toBeDefined();
       expect(mockUserRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ firstName: "John", role: UserRole.CUSTOMER })
+        expect.objectContaining({ firstName: "John", lastName: "(drop-in)", role: UserRole.CUSTOMER })
       );
       expect(mockUserRepository.save).toHaveBeenCalled();
       // Customer and booking are written in one transaction

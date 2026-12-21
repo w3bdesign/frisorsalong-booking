@@ -41,7 +41,7 @@ export class EmployeesService {
     });
 
     if (existingUser) {
-      throw new ConflictException('Email already exists');
+      throw new ConflictException('E-postadressen er allerede i bruk');
     }
 
     const temporaryPassword = generateTemporaryPassword();
@@ -89,7 +89,7 @@ export class EmployeesService {
     });
 
     if (!employee) {
-      throw new NotFoundException(`Employee #${id} not found`);
+      throw new NotFoundException(`Fant ikke ansatt #${id}`);
     }
 
     return employee;
@@ -102,7 +102,7 @@ export class EmployeesService {
     });
 
     if (!employee) {
-      throw new NotFoundException(`Employee with user ID ${userId} not found`);
+      throw new NotFoundException(`Fant ingen ansatt med bruker-ID ${userId}`);
     }
 
     return employee;
