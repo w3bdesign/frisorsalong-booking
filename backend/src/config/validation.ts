@@ -80,10 +80,12 @@ export const INVALID_ID_MESSAGE = "Ugyldig ID";
 
 /** The closest enclosing field with a label, e.g. "Mandag" for openingHours.monday.open. */
 function nearestLabel(path: string[]): string | undefined {
-  return path
+  // Innermost first. findLast would read better, but it is ES2023 and the
+  // backend compiles for ES2022.
+  return [...path]
+    .reverse()
     .map((property) => FIELD_LABELS[property])
-    .filter((label) => label !== undefined)
-    .at(-1);
+    .find((label) => label !== undefined);
 }
 
 function messagesFor(error: ValidationError, path: string[]): string[] {
