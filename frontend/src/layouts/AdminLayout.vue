@@ -93,6 +93,7 @@ const links = computed(() => [
         { name: "admin-settings", label: "Innstillinger" },
       ]
     : []),
+  { name: "admin-password", label: "Passord" },
 ]);
 
 const handleLogout = () => {

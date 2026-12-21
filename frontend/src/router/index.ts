@@ -78,6 +78,11 @@ export const routes: RouteRecordRaw[] = [
         meta: { requiresAdmin: true },
       },
       {
+        path: 'password',
+        name: 'admin-password',
+        component: () => import('@/features/admin/views/PasswordView.vue'),
+      },
+      {
         path: 'settings',
         name: 'admin-settings',
         component: () => import('@/features/admin/views/SettingsView.vue'),

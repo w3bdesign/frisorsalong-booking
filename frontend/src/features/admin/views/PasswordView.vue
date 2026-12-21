@@ -1,0 +1,93 @@
+<template>
+  <div class="py-6 max-w-md mx-auto px-4 sm:px-6 lg:px-8">
+    <h1 class="text-2xl font-bold text-gray-900 mb-6">Bytt passord</h1>
+
+    <form class="space-y-4 rounded-lg bg-white p-4 shadow-sm sm:p-6" @submit.prevent="submit">
+      <div>
+        <label for="password-current" class="block text-sm font-medium text-gray-700">Nåværende passord</label>
+        <input
+          id="password-current"
+          v-model="currentPassword"
+          type="password"
+          autocomplete="current-password"
+          required
+          :class="INPUT"
+        />
+      </div>
+      <div>
+        <label for="password-new" class="block text-sm font-medium text-gray-700">Nytt passord</label>
+        <input
+          id="password-new"
+          v-model="newPassword"
+          type="password"
+          autocomplete="new-password"
+          required
+          minlength="8"
+          maxlength="72"
+          aria-describedby="password-new-hint"
+          :class="INPUT"
+        />
+        <p id="password-new-hint" class="mt-1 text-sm text-gray-600">Minst 8 tegn.</p>
+      </div>
+      <div>
+        <label for="password-repeat" class="block text-sm font-medium text-gray-700">Gjenta nytt passord</label>
+        <input
+          id="password-repeat"
+          v-model="repeatPassword"
+          type="password"
+          autocomplete="new-password"
+          required
+          :class="INPUT"
+        />
+      </div>
+
+      <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
+      <output class="block text-sm text-green-800">{{ changed ? 'Passordet er endret.' : '' }}</output>
+
+      <BaseButton type="submit" variant="primary" :disabled="saving">
+        {{ saving ? 'Lagrer...' : 'Bytt passord' }}
+      </BaseButton>
+    </form>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref } from 'vue'
+import BaseButton from '@/components/base/BaseButton.vue'
+import api from '@/lib/api'
+import { extractErrorMessage } from '@/lib/errors'
+
+const INPUT =
+  'mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500'
+
+const currentPassword = ref('')
+const newPassword = ref('')
+const repeatPassword = ref('')
+const saving = ref(false)
+const error = ref<string | null>(null)
+const changed = ref(false)
+
+const submit = async (): Promise<void> => {
+  changed.value = false
+  if (newPassword.value !== repeatPassword.value) {
+    error.value = 'De nye passordene er ikke like'
+    return
+  }
+  error.value = null
+  saving.value = true
+  try {
+    await api.patch('/auth/password', {
+      currentPassword: currentPassword.value,
+      newPassword: newPassword.value,
+    })
+    changed.value = true
+    currentPassword.value = ''
+    newPassword.value = ''
+    repeatPassword.value = ''
+  } catch (err) {
+    error.value = extractErrorMessage(err, 'Kunne ikke bytte passordet')
+  } finally {
+    saving.value = false
+  }
+}
+</script>
