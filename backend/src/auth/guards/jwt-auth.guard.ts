@@ -1,4 +1,4 @@
-import { Injectable, ExecutionContext, UnauthorizedException, Logger } from "@nestjs/common";
+import { Injectable, ExecutionContext, UnauthorizedException } from "@nestjs/common";
 import { AuthGuard } from "@nestjs/passport";
 import { User } from "../../users/entities/user.entity";
 import { Request } from "express";
@@ -10,7 +10,7 @@ interface JwtError extends Error {
 
 @Injectable()
 export class JwtAuthGuard extends AuthGuard("jwt") {
-  private readonly logger = new Logger(JwtAuthGuard.name);
+  // Never log tokens or users here: logs must not hold credentials or personal data.
   canActivate(context: ExecutionContext): boolean | Promise<boolean> | Observable<boolean> {
     const request = context.switchToHttp().getRequest<Request>();
     const authHeader = request.headers.authorization;
@@ -38,25 +38,7 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
       throw new UnauthorizedException('Token mangler');
     }
 
-    // Add debug logging
-    console.log('JWT Auth Guard - Token:', token);
-    
-    try {
-      const result = super.canActivate(context);
-      
-      if (result instanceof Observable) {
-        return result;
-      }
-      
-      if (result instanceof Promise) {
-        return result;
-      }
-      
-      return result;
-    } catch (error) {
-      this.logger.error('Error in canActivate:', error);
-      throw new UnauthorizedException('Autentisering feilet');
-    }
+    return super.canActivate(context);
   }
 
   handleRequest<TUser = User>(
@@ -64,14 +46,6 @@ export class JwtAuthGuard extends AuthGuard("jwt") {
     user: TUser | false,
     info: JwtError | null
   ): TUser {
-    // Add debug logging
-    const errorMessage = err instanceof Error ? err.message : String(err);
-    const infoMessage = info instanceof Error ? info.message : String(info);
-
-    console.log('JWT Auth Guard - Error:', errorMessage);
-    console.log('JWT Auth Guard - User:', user);
-    console.log('JWT Auth Guard - Info:', infoMessage);
-
     // Handle specific JWT errors
     if (info instanceof Error) {
       switch (info.name) {

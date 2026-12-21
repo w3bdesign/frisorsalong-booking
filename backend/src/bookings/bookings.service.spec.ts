@@ -1,4 +1,4 @@
-import { In } from "typeorm";
+import { In, QueryFailedError } from "typeorm";
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { BookingsService } from "./bookings.service";
@@ -6,10 +6,12 @@ import { Booking, BookingStatus } from "./entities/booking.entity";
 import { UsersService } from "../users/users.service";
 import { EmployeesService } from "../employees/employees.service";
 import { ServicesService } from "../services/services.service";
+import { ShopsService } from "../shops/shops.service";
 import { CreateBookingDto } from "./dto/create-booking.dto";
 import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
 import { UpdateBookingDto } from "./dto/update-booking.dto";
-import { NotFoundException, BadRequestException, Logger } from "@nestjs/common";
+import { NotFoundException, BadRequestException, UnprocessableEntityException } from "@nestjs/common";
+import { ShopCode } from "../shops/entities/shop-code.entity";
 import { User, UserRole } from "../users/entities/user.entity";
 
 interface MockUser {
@@ -110,6 +112,10 @@ const mockServicesService = {
   findOne: jest.fn(),
 };
 
+const mockShopsService = {
+  consumeDailySlot: jest.fn().mockResolvedValue(undefined),
+};
+
 async function createTestModule(): Promise<TestingModule> {
   const module = await Test.createTestingModule({
     providers: [
@@ -129,6 +135,10 @@ async function createTestModule(): Promise<TestingModule> {
       {
         provide: ServicesService,
         useValue: mockServicesService,
+      },
+      {
+        provide: ShopsService,
+        useValue: mockShopsService,
       },
     ],
   }).compile();
@@ -197,7 +207,25 @@ describe("BookingsService", () => {
         expect.objectContaining({
           status: BookingStatus.PENDING,
           totalPrice: mockService.price,
+          idempotencyKey: null,
         })
+      );
+      // Takes one of today's slots inside the same transaction
+      expect(mockShopsService.consumeDailySlot).toHaveBeenCalledWith("shop1", mockManager);
+    });
+
+    it("stores the idempotency key it is given", async () => {
+      mockUserRepository.save.mockResolvedValue(mockCustomer);
+      mockServicesService.findOne.mockResolvedValue(mockService);
+      mockEmployeesService.findAll.mockResolvedValue([mockEmployee]);
+      mockBookingRepository.count.mockResolvedValue(0);
+      mockBookingRepository.create.mockReturnValue({ id: "booking1" });
+      mockBookingRepository.save.mockResolvedValue({ id: "booking1" });
+
+      await service.createWalkIn(createWalkInDto, mockShop, BookingStatus.CONFIRMED, undefined, "key-1");
+
+      expect(mockBookingRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ status: BookingStatus.CONFIRMED, idempotencyKey: "key-1" })
       );
     });
 
@@ -573,40 +601,6 @@ describe("BookingsService", () => {
     });
   });
 
-  describe("findUpcoming with no results", () => {
-    it("should log a sample of existing bookings for debugging and return an empty list", async () => {
-      const debugSpy = jest
-        .spyOn(Logger.prototype, "debug")
-        .mockImplementation(() => undefined);
-      const allBookings = [1, 2, 3, 4].map((n) => ({
-        id: `booking${n}`,
-        startTime: new Date(`2026-01-0${n}T09:00:00.000Z`),
-        status: BookingStatus.COMPLETED,
-      }));
-      mockBookingRepository.find
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce(allBookings);
-
-      const result = await service.findUpcoming();
-
-      expect(result).toEqual([]);
-      expect(mockBookingRepository.find).toHaveBeenLastCalledWith({
-        relations: { customer: true, employee: { user: true }, service: true },
-      });
-      expect(debugSpy).toHaveBeenCalledWith("Total bookings in database: 4");
-      expect(debugSpy).toHaveBeenCalledWith(
-        "Booking booking1: startTime=2026-01-01T09:00:00.000Z, status=completed"
-      );
-      expect(debugSpy).toHaveBeenCalledWith(
-        "Booking booking3: startTime=2026-01-03T09:00:00.000Z, status=completed"
-      );
-      expect(debugSpy).not.toHaveBeenCalledWith(
-        expect.stringContaining("Booking booking4:")
-      );
-      debugSpy.mockRestore();
-    });
-  });
-
   describe("getUpcomingCount", () => {
     it("should return upcoming count and customers", async () => {
       const mockBookings: Partial<Booking>[] = [
@@ -672,6 +666,140 @@ describe("BookingsService", () => {
       expect(result.count).toBe(2);
       expect(result.customers).toHaveLength(2);
       expect(result.customers[1].estimatedWaitingTime).toBe(30); // First booking's duration
+    });
+  });
+
+  describe("queue", () => {
+    const shop = { id: "shop1", shopName: "Test Shop" } as ShopCode;
+    const dto = { serviceId: "service1", firstName: "Kari" };
+    const ticket = { id: "b1", firstName: "Kari", serviceName: "Klipp", status: BookingStatus.CONFIRMED, position: 1, estimatedWaitingTime: 0 };
+    const stored = (overrides: Record<string, unknown> = {}) => ({
+      id: "b9",
+      service: { id: "service1" },
+      customer: { firstName: "Kari", phoneNumber: null },
+      ...overrides,
+    });
+    const uniqueViolation = () =>
+      new QueryFailedError("INSERT", [], Object.assign(new Error("duplicate"), { code: "23505", constraint: "UQ_bookings_idempotency_key" }));
+
+    let createWalkIn: jest.SpyInstance;
+    let getQueueTicket: jest.SpyInstance;
+
+    beforeEach(() => {
+      createWalkIn = jest.spyOn(service, "createWalkIn").mockResolvedValue({ id: "b1" } as Booking);
+      getQueueTicket = jest.spyOn(service, "getQueueTicket").mockResolvedValue(ticket);
+    });
+
+    afterEach(() => {
+      createWalkIn.mockRestore();
+      getQueueTicket.mockRestore();
+      mockBookingRepository.findOne.mockReset();
+    });
+
+    it("joins as CONFIRMED (paid at the counter) and returns the ticket", async () => {
+      await expect(service.joinQueue(dto, shop)).resolves.toBe(ticket);
+      expect(createWalkIn).toHaveBeenCalledWith(dto, shop, BookingStatus.CONFIRMED, undefined, undefined);
+      expect(getQueueTicket).toHaveBeenCalledWith("b1");
+    });
+
+    it("creates a new place for an unused key", async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce(null);
+
+      await service.joinQueue(dto, shop, "key-1");
+
+      expect(createWalkIn).toHaveBeenCalledWith(dto, shop, BookingStatus.CONFIRMED, undefined, "key-1");
+    });
+
+    it("returns the stored place for a repeated request", async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce(stored());
+
+      await service.joinQueue(dto, shop, "key-1");
+
+      expect(createWalkIn).not.toHaveBeenCalled();
+      expect(getQueueTicket).toHaveBeenCalledWith("b9");
+    });
+
+    it.each([
+      ["another service", { service: { id: "service2" } }],
+      ["another name", { customer: { firstName: "Per", phoneNumber: null } }],
+      ["another phone number", { customer: { firstName: "Kari", phoneNumber: "+47 400 00 000" } }],
+    ])("answers 422 when a key is reused for %s", async (_label, overrides) => {
+      mockBookingRepository.findOne.mockResolvedValueOnce(stored(overrides));
+
+      await expect(service.joinQueue(dto, shop, "key-1")).rejects.toBeInstanceOf(UnprocessableEntityException);
+    });
+
+    it("answers with the winner when a concurrent request with the same key committed first", async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(stored());
+      createWalkIn.mockRejectedValueOnce(uniqueViolation());
+
+      await service.joinQueue(dto, shop, "key-1");
+
+      expect(getQueueTicket).toHaveBeenCalledWith("b9");
+    });
+
+    it("rethrows when the winner cannot be found", async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+      const error = uniqueViolation();
+      createWalkIn.mockRejectedValueOnce(error);
+
+      await expect(service.joinQueue(dto, shop, "key-1")).rejects.toBe(error);
+    });
+
+    it.each([
+      ["with a key, for other errors", "key-1"],
+      ["without a key", undefined],
+    ])("rethrows %s", async (_label, key) => {
+      mockBookingRepository.findOne.mockResolvedValueOnce(null);
+      const error = key ? new Error("boom") : uniqueViolation();
+      createWalkIn.mockRejectedValueOnce(error);
+
+      await expect(service.joinQueue(dto, shop, key)).rejects.toBe(error);
+    });
+  });
+
+  describe("getQueueTicket", () => {
+    const booking = (id: string, duration: number) => ({
+      id,
+      status: BookingStatus.CONFIRMED,
+      customer: { firstName: `Kunde ${id}` },
+      service: { name: "Klipp", duration },
+    });
+
+    afterEach(() => {
+      mockBookingRepository.findOne.mockReset();
+      mockBookingRepository.find.mockReset();
+    });
+
+    it("answers 404 for an unknown id", async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce(null);
+
+      await expect(service.getQueueTicket("missing")).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("returns the position and the wait behind everyone ahead", async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce(booking("b2", 30));
+      mockBookingRepository.find.mockResolvedValueOnce([booking("b1", 20), booking("b2", 30)]);
+
+      await expect(service.getQueueTicket("b2")).resolves.toEqual({
+        id: "b2",
+        firstName: "Kunde b2",
+        serviceName: "Klipp",
+        status: BookingStatus.CONFIRMED,
+        position: 2,
+        estimatedWaitingTime: 20,
+      });
+    });
+
+    it("has no position once the booking has left today's queue", async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce({ ...booking("b2", 30), status: BookingStatus.COMPLETED });
+      mockBookingRepository.find.mockResolvedValueOnce([booking("b1", 20)]);
+
+      await expect(service.getQueueTicket("b2")).resolves.toMatchObject({
+        status: BookingStatus.COMPLETED,
+        position: null,
+        estimatedWaitingTime: null,
+      });
     });
   });
 });

@@ -2,11 +2,13 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  Logger,
+  UnprocessableEntityException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, MoreThan, In, Between, EntityManager } from "typeorm";
-import { Booking, BookingStatus } from "./entities/booking.entity";
+import { BOOKING_IDEMPOTENCY_KEY_INDEX, Booking, BookingStatus } from "./entities/booking.entity";
+import { JoinQueueDto } from "./dto/join-queue.dto";
+import { QueueTicketDto } from "./dto/queue-ticket.dto";
 import { CreateBookingDto } from "./dto/create-booking.dto";
 import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
 import { UpdateBookingDto } from "./dto/update-booking.dto";
@@ -17,14 +19,16 @@ import {
 import { EmployeesService } from "../employees/employees.service";
 import { ServicesService } from "../services/services.service";
 import { ShopCode } from "../shops/entities/shop-code.entity";
+import { ShopsService } from "../shops/shops.service";
+import { isUniqueViolation } from "../shared/database-errors";
 import { UsersService } from "../users/users.service";
 import { User, UserRole } from "../users/entities/user.entity";
 import { lockEmployeeSchedule } from "./employee-schedule-lock";
+import { startOfNextOsloDay, startOfOsloDay } from "../config/time";
 import { randomBytes, randomUUID } from "node:crypto";
 
 @Injectable()
 export class BookingsService {
-  private readonly logger = new Logger(BookingsService.name);
 
   constructor(
     @InjectRepository(Booking)
@@ -32,12 +36,15 @@ export class BookingsService {
     private readonly usersService: UsersService,
     private readonly employeesService: EmployeesService,
     private readonly servicesService: ServicesService,
+    private readonly shopsService: ShopsService,
   ) {}
 
   /**
    * Creates a walk-in booking with the least busy active employee. The price is
-   * always taken from the service, never from the client. Walk-ins paid at the
-   * counter start as PENDING; the online payment flow passes AWAITING_PAYMENT.
+   * always taken from the service, never from the client. Staff walk-ins start
+   * as PENDING, queue joins (pay at the counter) as CONFIRMED, and the online
+   * payment flow passes AWAITING_PAYMENT. Every walk-in takes one of the shop's
+   * daily slots (`ShopsService.consumeDailySlot`).
    *
    * The temporary customer and the booking are written in one transaction:
    * `manager` joins the caller's (the payment flow adds its payment to it),
@@ -48,10 +55,11 @@ export class BookingsService {
     shop: ShopCode,
     status: BookingStatus = BookingStatus.PENDING,
     manager?: EntityManager,
+    idempotencyKey?: string,
   ): Promise<Booking> {
     if (!manager) {
       return this.bookingRepository.manager.transaction((transaction) =>
-        this.createWalkIn(createWalkInBookingDto, shop, status, transaction),
+        this.createWalkIn(createWalkInBookingDto, shop, status, transaction, idempotencyKey),
       );
     }
 
@@ -80,6 +88,9 @@ export class BookingsService {
       (a, b) => a.bookingCount - b.bookingCount,
     );
     const selectedEmployee = sortedEmployeeBookings[0].employee;
+
+    // Counts against today's limit in this transaction: a failed walk-in gives the slot back.
+    await this.shopsService.consumeDailySlot(shop.id, manager);
 
     // Create temporary customer for walk-in
     const users = manager.getRepository(User);
@@ -112,6 +123,7 @@ export class BookingsService {
         notes: `Drop-in fra ${shop.shopName}`,
         totalPrice: service.price,
         status,
+        idempotencyKey: idempotencyKey ?? null,
       }),
     );
     return saved;
@@ -120,9 +132,8 @@ export class BookingsService {
   /** Today's bookings that are still in the queue, used to spread walk-ins across employees. */
   private countActiveToday(employeeId: string): Promise<number> {
     const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const endOfDay = new Date(startOfDay);
-    endOfDay.setDate(endOfDay.getDate() + 1);
+    const startOfDay = startOfOsloDay(now);
+    const endOfDay = startOfNextOsloDay(now);
 
     return this.bookingRepository.count({
       where: {
@@ -270,83 +281,118 @@ export class BookingsService {
     return bookings;
   }
 
-  async findUpcoming(): Promise<Booking[]> {
-    const now = new Date();
-    const startOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
-    this.logger.debug(`Finding bookings from ${startOfDay.toISOString()}`);
-
-    const bookings: Booking[] = await this.bookingRepository.find({
+  findUpcoming(): Promise<Booking[]> {
+    return this.bookingRepository.find({
       where: {
-        startTime: MoreThan(startOfDay),
+        startTime: MoreThan(startOfOsloDay()),
         status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
       },
       relations: { customer: true, employee: { user: true }, service: true },
       order: { startTime: "ASC" },
     });
-
-    this.logger.debug(`Found ${bookings.length} bookings`);
-    if (bookings.length === 0) {
-      this.logger.debug(
-        "No bookings found. Checking all bookings for debugging...",
-      );
-      const allBookings: Booking[] = await this.bookingRepository.find({
-        relations: { customer: true, employee: { user: true }, service: true },
-      });
-      this.logger.debug(`Total bookings in database: ${allBookings.length}`);
-      this.logger.debug("Sample booking dates:");
-      allBookings.slice(0, 3).forEach((booking: Booking) => {
-        this.logger.debug(
-          `Booking ${booking.id}: startTime=${booking.startTime.toISOString()}, status=${booking.status}`,
-        );
-      });
-    }
-
-    return bookings;
   }
 
   async getUpcomingCount(): Promise<UpcomingCountResponseDto> {
-    const now = new Date();
-    const startOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
-    const endOfDay = new Date(startOfDay);
-    endOfDay.setDate(endOfDay.getDate() + 1);
+    const queue = await this.todaysQueue();
+    const waits = this.waitingTimes(queue);
+    const customers: UpcomingCustomerDto[] = queue.map((booking, index) => ({
+      firstName: booking.customer.firstName,
+      estimatedWaitingTime: waits[index],
+    }));
+    return { count: queue.length, customers };
+  }
 
-    const bookings: Booking[] = await this.bookingRepository.find({
+  /**
+   * Joins the queue without paying online (customers pay at the counter). With
+   * an `idempotencyKey`, a retry (a timeout, a double click) returns the place
+   * the first request got instead of a second one.
+   */
+  async joinQueue(
+    dto: JoinQueueDto,
+    shop: ShopCode,
+    idempotencyKey?: string,
+  ): Promise<QueueTicketDto> {
+    if (idempotencyKey) {
+      const existing = await this.findByIdempotencyKey(idempotencyKey);
+      if (existing) return this.replayJoin(existing, dto);
+    }
+
+    let booking: Booking;
+    try {
+      booking = await this.createWalkIn(dto, shop, BookingStatus.CONFIRMED, undefined, idempotencyKey);
+    } catch (error) {
+      // A concurrent request with the same key committed first; this one was rolled back.
+      if (idempotencyKey && isUniqueViolation(error, BOOKING_IDEMPOTENCY_KEY_INDEX)) {
+        const winner = await this.findByIdempotencyKey(idempotencyKey);
+        if (winner) return this.replayJoin(winner, dto);
+      }
+      throw error;
+    }
+    return this.getQueueTicket(booking.id);
+  }
+
+  /** A customer's current place in today's queue (polled by the confirmation page). */
+  async getQueueTicket(id: string): Promise<QueueTicketDto> {
+    const booking = await this.bookingRepository.findOne({
+      where: { id },
+      relations: { customer: true, service: true },
+    });
+    if (!booking) {
+      throw new NotFoundException("Fant ikke plassen i køen");
+    }
+
+    const queue = await this.todaysQueue();
+    const index = queue.findIndex((queued) => queued.id === id);
+    const inQueue = index >= 0;
+    return {
+      id: booking.id,
+      firstName: booking.customer.firstName,
+      serviceName: booking.service.name,
+      status: booking.status,
+      position: inQueue ? index + 1 : null,
+      estimatedWaitingTime: inQueue ? this.waitingTimes(queue)[index] : null,
+    };
+  }
+
+  /** Today's (Oslo) bookings that are still waiting or in the chair, in queue order. */
+  private todaysQueue(): Promise<Booking[]> {
+    const now = new Date();
+    return this.bookingRepository.find({
       where: {
-        startTime: Between(startOfDay, endOfDay),
+        startTime: Between(startOfOsloDay(now), startOfNextOsloDay(now)),
         status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
       },
       relations: { customer: true, service: true },
       order: { startTime: "ASC" },
     });
+  }
 
-    const customers: UpcomingCustomerDto[] = bookings.map(
-      (booking: Booking, index: number) => {
-        // Calculate waiting time based on previous bookings' service durations
-        const waitingTime: number = bookings
-          .slice(0, index)
-          .reduce(
-            (total: number, prev: Booking) => total + prev.service.duration,
-            0,
-          );
+  /** Minutes each booking waits: the service time of everyone ahead of it. */
+  private waitingTimes(queue: Booking[]): number[] {
+    let total = 0;
+    return queue.map((booking) => {
+      const wait = total;
+      total += booking.service.duration;
+      return wait;
+    });
+  }
 
-        return {
-          firstName: booking.customer.firstName,
-          estimatedWaitingTime: waitingTime,
-        };
-      },
-    );
+  private findByIdempotencyKey(idempotencyKey: string): Promise<Booking | null> {
+    return this.bookingRepository.findOne({
+      where: { idempotencyKey },
+      relations: { customer: true, service: true },
+    });
+  }
 
-    return {
-      count: bookings.length,
-      customers,
-    };
+  /** Answers a repeated join with the stored place, if it really is the same request. */
+  private replayJoin(booking: Booking, dto: JoinQueueDto): Promise<QueueTicketDto> {
+    const sameRequest =
+      booking.service.id === dto.serviceId &&
+      booking.customer.firstName === dto.firstName &&
+      (booking.customer.phoneNumber ?? null) === (dto.phoneNumber ?? null);
+    if (!sameRequest) {
+      throw new UnprocessableEntityException("Idempotency-Key er allerede brukt for en annen plass i køen");
+    }
+    return this.getQueueTicket(booking.id);
   }
 }

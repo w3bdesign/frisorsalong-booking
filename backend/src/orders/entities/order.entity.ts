@@ -18,7 +18,7 @@ export class Order {
   @JoinColumn({ name: "booking_id" })
   booking!: Booking;
 
-  @Column({ type: "timestamp", name: "completed_at" })
+  @Column({ type: "timestamptz", name: "completed_at" })
   completedAt!: Date;
 
   @Column("decimal", { precision: 10, scale: 2, name: "total_amount" })
@@ -27,9 +27,9 @@ export class Order {
   @Column("text", { nullable: true })
   notes?: string;
 
-  @CreateDateColumn({ name: "created_at" })
+  @CreateDateColumn({ type: "timestamptz", name: "created_at" })
   createdAt!: Date;
 
-  @UpdateDateColumn({ name: "updated_at" })
+  @UpdateDateColumn({ type: "timestamptz", name: "updated_at" })
   updatedAt!: Date;
 }

@@ -6,6 +6,7 @@ import {
   UpdateDateColumn,
   ManyToOne,
   JoinColumn,
+  Index,
 } from "typeorm";
 import { User } from "../../users/entities/user.entity";
 import { Employee } from "../../employees/entities/employee.entity";
@@ -20,6 +21,9 @@ export enum BookingStatus {
   COMPLETED = "completed",
   NO_SHOW = "no_show",
 }
+
+/** Unique index name, matched when a concurrent queue join with the same key fails. */
+export const BOOKING_IDEMPOTENCY_KEY_INDEX = "UQ_bookings_idempotency_key";
 
 @Entity("bookings")
 export class Booking {
@@ -38,10 +42,10 @@ export class Booking {
   @JoinColumn({ name: "service_id" })
   service!: Service;
 
-  @Column({ type: "timestamp" })
+  @Column({ type: "timestamptz" })
   startTime!: Date;
 
-  @Column({ type: "timestamp" })
+  @Column({ type: "timestamptz" })
   endTime!: Date;
 
   @Column({
@@ -60,15 +64,20 @@ export class Booking {
   @Column({ default: false })
   reminderSent!: boolean;
 
-  @Column({ type: "timestamp", nullable: true })
+  @Column({ type: "timestamptz", nullable: true })
   cancelledAt!: Date;
 
   @Column({ type: "text", nullable: true })
   cancellationReason!: string;
 
-  @CreateDateColumn()
+  /** The client's `Idempotency-Key` when joining the queue: a retry returns this booking instead of a second place in the queue. */
+  @Index(BOOKING_IDEMPOTENCY_KEY_INDEX, { unique: true })
+  @Column({ name: "idempotency_key", type: "varchar", length: 255, nullable: true })
+  idempotencyKey!: string | null;
+
+  @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: "timestamptz" })
   updatedAt!: Date;
 }

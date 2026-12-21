@@ -1,6 +1,7 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
+import { ConfigService } from "@nestjs/config";
 
 describe("AppController", () => {
   let appController: AppController;
@@ -17,6 +18,7 @@ describe("AppController", () => {
             getHello: jest.fn().mockReturnValue("Hello World!"),
           },
         },
+        { provide: ConfigService, useValue: { get: jest.fn().mockReturnValue("online") } },
       ],
     }).compile();
 
@@ -32,6 +34,12 @@ describe("AppController", () => {
     if (typeof appService.getHello !== 'function') {
       throw new Error('Invalid AppService instance: getHello method not found');
     }
+  });
+
+  describe("config", () => {
+    it("tells the customer pages how walk-ins pay", () => {
+      expect(appController.getConfig()).toEqual({ paymentMode: "online" });
+    });
   });
 
   describe("root", () => {

@@ -1,4 +1,4 @@
-import { ExecutionContext, Logger, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -128,25 +128,6 @@ describe('JwtAuthGuard', () => {
 
       expect(result).toBe(promise);
       await expect(result).resolves.toBe(true);
-    });
-
-    it('should convert a synchronous passport failure into UnauthorizedException', () => {
-      const context = createMockContext({
-        headers: { authorization: 'Bearer valid-token' }
-      });
-      jest
-        .spyOn(AuthGuard('jwt').prototype, 'canActivate')
-        .mockImplementation(() => {
-          throw new Error('strategy exploded');
-        });
-      const loggerSpy = jest
-        .spyOn(Logger.prototype, 'error')
-        .mockImplementation(() => undefined);
-
-      expect(() => guard.canActivate(context)).toThrow(
-        new UnauthorizedException('Autentisering feilet'),
-      );
-      expect(loggerSpy).toHaveBeenCalledWith('Error in canActivate:', expect.any(Error));
     });
   });
 

@@ -9,6 +9,9 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-frisor}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: ${POSTGRES_DB:-frisor}
+      # Norwegian time for psql output and now(); stored values are timestamptz either way.
+      TZ: Europe/Oslo
+      PGTZ: Europe/Oslo
     volumes:
       - postgres_data:/var/lib/postgresql
     healthcheck:
@@ -22,8 +25,12 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-frisor}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-frisor}
       DATABASE_SSL: "false"
+      # Backstop only: day boundaries and opening hours use Europe/Oslo explicitly (src/config/time.ts).
+      TZ: Europe/Oslo
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-1h}
+      # in_salon: join the queue and pay at the counter; online: pay with the provider first.
+      PAYMENT_MODE: ${PAYMENT_MODE:-in_salon}
       PAYMENT_PROVIDER: fake
       # The image runs with NODE_ENV=production, so the fake provider must be allowed explicitly.
       PAYMENT_ALLOW_FAKE: "true"

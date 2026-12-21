@@ -29,6 +29,8 @@ Object.assign(process.env, {
   DATABASE_URL: E2E_DATABASE_URL,
   DATABASE_SSL: process.env.E2E_DATABASE_SSL ?? "false",
   JWT_SECRET: randomUUID(),
+  // Most tests cover online payment; the queue tests switch to in_salon (ConfigService reads process.env per call).
+  PAYMENT_MODE: "online",
   PAYMENT_PROVIDER: "fake",
   FAKE_PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET,
   ADMIN_EMAIL: ADMIN.email,
@@ -352,6 +354,92 @@ describe("Frisørsalong API (e2e)", () => {
     });
   });
 
+  describe("queue (pay in the salon)", () => {
+    interface TicketBody {
+      id: string;
+      firstName: string;
+      serviceName: string;
+      status: string;
+      position: number | null;
+      estimatedWaitingTime: number | null;
+    }
+    const join = (body: object, key?: string) => {
+      const req = request(server).post("/api/queue").set("x-shop-code", "SHOP123");
+      return (key ? req.set("Idempotency-Key", key) : req).send(body);
+    };
+    const shopCount = async (): Promise<number> => {
+      const [{ count }] = await dataSource.query<[{ count: number }]>(
+        `SELECT today_booking_count AS count FROM shop_codes WHERE code = 'SHOP123'`,
+      );
+      return count;
+    };
+
+    beforeAll(() => {
+      process.env.PAYMENT_MODE = "in_salon";
+    });
+
+    afterAll(() => {
+      process.env.PAYMENT_MODE = "online";
+    });
+
+    it("tells the customer pages that walk-ins pay in the salon", async () => {
+      await request(server).get("/api/config").expect(200, { paymentMode: "in_salon" });
+    });
+
+    it("turns online payment off", async () => {
+      const response = await startPayment({ serviceId: service.id, firstName: "Kari" }).expect(404);
+      expect((response.body as { message: string }).message).toBe("Denne funksjonen er ikke slått på for salongen");
+    });
+
+    it("puts the customer in today's queue and keeps the ticket readable by id", async () => {
+      const joined = await join({ serviceId: service.id, firstName: "Ingrid", phoneNumber: "+47 412 34 567" }).expect(201);
+      const ticket = joined.body as TicketBody;
+      expect(ticket).toMatchObject({ firstName: "Ingrid", serviceName: service.name, status: "confirmed" });
+      expect(ticket.position).toBeGreaterThanOrEqual(1);
+      expect(ticket.estimatedWaitingTime).toBeGreaterThanOrEqual(0);
+
+      const polled = await request(server).get(`/api/queue/${ticket.id}`).expect(200);
+      expect(polled.body).toEqual(ticket);
+    });
+
+    it("answers in Norwegian for bad or unknown ids", async () => {
+      const bad = await request(server).get("/api/queue/abc").expect(400);
+      expect((bad.body as { message: string }).message).toBe("Ugyldig ID");
+      const unknown = await request(server).get(`/api/queue/${randomUUID()}`).expect(404);
+      expect((unknown.body as { message: string }).message).toBe("Fant ikke plassen i køen");
+    });
+
+    it("returns the same place for a retried request", async () => {
+      const key = randomUUID();
+      const first = await join({ serviceId: service.id, firstName: "Per" }, key).expect(201);
+      const second = await join({ serviceId: service.id, firstName: "Per" }, key).expect(201);
+      expect((second.body as TicketBody).id).toBe((first.body as TicketBody).id);
+      await join({ serviceId: service.id, firstName: "Pål" }, key).expect(422);
+    });
+
+    it("counts only real walk-ins against the daily limit", async () => {
+      const before = await shopCount();
+      await join({ firstName: "Uten tjeneste" }).expect(400);
+      await join({ serviceId: randomUUID(), firstName: "Ukjent tjeneste" }).expect(404);
+      expect(await shopCount()).toBe(before);
+
+      await dataSource.query(`UPDATE shop_codes SET daily_booking_limit = $1 WHERE code = 'SHOP123'`, [before]);
+      try {
+        const limited = await join({ serviceId: service.id, firstName: "For sent" }).expect(429);
+        expect((limited.body as { message: string }).message).toBe("Dagens grense for bestillinger er nådd");
+        expect(await shopCount()).toBe(before);
+      } finally {
+        await dataSource.query(`UPDATE shop_codes SET daily_booking_limit = 100 WHERE code = 'SHOP123'`);
+      }
+    });
+
+    it("is closed when the salon takes online payments", async () => {
+      process.env.PAYMENT_MODE = "online";
+      await join({ serviceId: service.id, firstName: "Kari" }).expect(404);
+      await request(server).get("/api/config").expect(200, { paymentMode: "online" });
+    });
+  });
+
   // Last: it uses up this IP's registration allowance.
   describe("rate limiting", () => {
     it("answers 429 with a Norwegian message after too many registrations", async () => {
@@ -362,6 +450,16 @@ describe("Frisørsalong API (e2e)", () => {
       }
       expect(limited).toBeDefined();
       expect((limited?.body as { message: string }).message).toContain("For mange");
+    });
+  });
+
+  describe("schema", () => {
+    it("stores every timestamp with a time zone", async () => {
+      const rows = await dataSource.query<{ column: string }[]>(
+        `SELECT table_name || '.' || column_name AS column FROM information_schema.columns
+         WHERE table_schema = 'public' AND data_type = 'timestamp without time zone'`,
+      );
+      expect(rows).toEqual([]);
     });
   });
 });

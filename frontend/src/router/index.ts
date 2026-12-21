@@ -20,6 +20,12 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/features/customer/components/PaymentForm.vue'),
       },
       {
+        // A walk-in's place in the queue (pay in the salon); polls while they wait.
+        path: 'queue/:id',
+        name: 'queue-ticket',
+        component: () => import('@/features/customer/views/QueueTicketView.vue'),
+      },
+      {
         // Where redirect-based payment providers send the customer back.
         path: 'payment/return',
         name: 'payment-return',

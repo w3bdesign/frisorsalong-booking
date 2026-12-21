@@ -1,9 +1,10 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
-import { ShopsService } from "./shops.service";
+import { EntityManager, Repository } from "typeorm";
+import { DAILY_LIMIT_MESSAGE, ShopsService } from "./shops.service";
 import { ShopCode } from "./entities/shop-code.entity";
-import { UnauthorizedException } from "@nestjs/common";
+import { HttpException, HttpStatus, UnauthorizedException } from "@nestjs/common";
+import { startOfOsloDay } from "../config/time";
 
 describe("ShopsService", () => {
   let service: ShopsService;
@@ -32,82 +33,60 @@ describe("ShopsService", () => {
   });
 
   describe("validateShopCode", () => {
-    it("should validate a shop code successfully", async () => {
-      const mockShopCode = {
-        code: "TEST123",
-        isActive: true,
-        todayBookingCount: 0,
-        dailyBookingLimit: 100,
-        lastBookingTime: null,
-      };
-
+    it("returns an active shop code without counting anything", async () => {
+      const mockShopCode = { id: "shop-1", code: "TEST123", isActive: true };
       mockRepository.findOne.mockResolvedValue(mockShopCode);
-      mockRepository.save.mockResolvedValue({
-        ...mockShopCode,
-        todayBookingCount: 1,
-      });
 
-      const result = await service.validateShopCode("TEST123");
-
-      expect(result).toBeDefined();
-      expect(result.todayBookingCount).toBe(1);
+      await expect(service.validateShopCode("TEST123")).resolves.toBe(mockShopCode);
       expect(mockRepository.findOne).toHaveBeenCalledWith({
         where: { code: "TEST123", isActive: true },
       });
+      expect(mockRepository.save).not.toHaveBeenCalled();
     });
 
     it("should throw UnauthorizedException for invalid shop code", async () => {
       mockRepository.findOne.mockResolvedValue(null);
 
-      await expect(service.validateShopCode("INVALID")).rejects.toBeInstanceOf(
-        UnauthorizedException
+      await expect(service.validateShopCode("INVALID")).rejects.toThrow(
+        new UnauthorizedException("Ugyldig salongkode"),
       );
-      expect(mockRepository.findOne).toHaveBeenCalledWith({
-        where: { code: "INVALID", isActive: true },
-      });
+    });
+  });
+
+  describe("consumeDailySlot", () => {
+    const managerWith = (affected: number | undefined) => {
+      const builder = {
+        update: jest.fn().mockReturnThis(),
+        set: jest.fn().mockReturnThis(),
+        where: jest.fn().mockReturnThis(),
+        andWhere: jest.fn().mockReturnThis(),
+        setParameter: jest.fn().mockReturnThis(),
+        execute: jest.fn().mockResolvedValue({ affected }),
+      };
+      const manager = { createQueryBuilder: jest.fn().mockReturnValue(builder) };
+      return { builder, manager: manager as unknown as EntityManager };
+    };
+
+    it("takes a slot with one conditional UPDATE that restarts at Oslo midnight", async () => {
+      const { builder, manager } = managerWith(1);
+
+      await service.consumeDailySlot("shop-1", manager);
+
+      expect(builder.update).toHaveBeenCalledWith(ShopCode);
+      expect(builder.where).toHaveBeenCalledWith("id = :shopId", { shopId: "shop-1" });
+      expect(builder.andWhere).toHaveBeenCalledWith(expect.stringContaining("< daily_booking_limit"));
+      expect(builder.setParameter).toHaveBeenCalledWith("startOfDay", startOfOsloDay());
+      const [values] = builder.set.mock.calls[0] as [{ todayBookingCount: () => string; lastBookingTime: () => string }];
+      expect(values.todayBookingCount()).toContain("today_booking_count + 1");
+      expect(values.lastBookingTime()).toBe("now()");
     });
 
-    it("should throw UnauthorizedException when daily limit is reached", async () => {
-      const mockShopCode = {
-        code: "TEST123",
-        isActive: true,
-        todayBookingCount: 100,
-        dailyBookingLimit: 100,
-        lastBookingTime: new Date(),
-      };
+    it.each([0, undefined])("answers 429 when no slot is left (affected: %s)", async (affected) => {
+      const { manager } = managerWith(affected);
 
-      mockRepository.findOne.mockResolvedValue(mockShopCode);
-
-      await expect(service.validateShopCode("TEST123")).rejects.toBeInstanceOf(
-        UnauthorizedException
-      );
-      expect(mockRepository.findOne).toHaveBeenCalledWith({
-        where: { code: "TEST123", isActive: true },
-      });
-    });
-
-    it("should reset counter for a new day", async () => {
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-
-      const mockShopCode = {
-        code: "TEST123",
-        isActive: true,
-        todayBookingCount: 100,
-        dailyBookingLimit: 100,
-        lastBookingTime: yesterday,
-      };
-
-      mockRepository.findOne.mockResolvedValue(mockShopCode);
-      mockRepository.save.mockResolvedValue({
-        ...mockShopCode,
-        todayBookingCount: 1,
-      });
-
-      const result = await service.validateShopCode("TEST123");
-
-      expect(result.todayBookingCount).toBe(1);
-      expect(mockRepository.save).toHaveBeenCalled();
+      const promise = service.consumeDailySlot("shop-1", manager);
+      await expect(promise).rejects.toBeInstanceOf(HttpException);
+      await expect(promise).rejects.toMatchObject({ status: HttpStatus.TOO_MANY_REQUESTS, message: DAILY_LIMIT_MESSAGE });
     });
   });
 
@@ -149,7 +128,10 @@ describe("ShopsService", () => {
       expect(result).toBeDefined();
       expect(result.shopName).toBe("Test Shop");
       expect(result.code).toBeDefined();
-      expect(result.code).toHaveLength(6);
+      // 8 random bytes from crypto, as hex
+      expect(mockRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({ code: expect.stringMatching(/^[0-9A-F]{16}$/) as unknown }),
+      );
       expect(mockRepository.save).toHaveBeenCalled();
     });
   });

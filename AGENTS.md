@@ -46,9 +46,10 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 6. **Push access:** with the GitHub CLI installed and the owner logged in once (`gh auth login`), an agent may commit and push to the PR branch (`dev`) when asked, but never to `main` and never merge. Don't commit `codacy.txt`, `PULL_REQUEST.md` or `.codacy/`.
 
 ## Non-Standard Patterns
-- JWT strategy includes extensive console.log debugging (`backend/src/auth/strategies/jwt.strategy.ts`) - intentional for production troubleshooting.
-- Public payment requests send the `x-shop-code` header (validated by `ShopCodeGuard`; the code comes from the seeds via `SHOP_CODE`, not a migration). The guard counts every request against the shop's daily booking limit, so do not put it on endpoints that are polled.
-- Customers enter the queue only through `POST /api/payments`. `POST /api/bookings/walk-in` and the other booking routes are staff-only (admin/employee); self-registration always creates a customer and `RegisterDto` has no `role`.
+- Never log tokens, request headers, passwords or personal data (names, emails, phone numbers); log ids and counts instead. Unexpected errors go through `UnexpectedErrorFilter` (`backend/src/config/unexpected-error.filter.ts`): logged on the server, answered with a Norwegian 500. Don't put `error.message` in an HTTP exception.
+- `PAYMENT_MODE` decides how walk-ins pay (`backend/src/config/payment-mode.ts`): `in_salon` (default) – customers join the queue for free with `POST /api/queue` and pay at the counter; `online` – they pay first with `POST /api/payments`. `PaymentModeGuard` answers 404 on the other mode's route, and `GET /api/config` tells the frontend which mode is on.
+- Public queue and payment requests send the `x-shop-code` header (validated by `ShopCodeGuard`; the code comes from the seeds via `SHOP_CODE`, not a migration). The guard only checks the code: the daily limit is charged by `ShopsService.consumeDailySlot` inside the walk-in's transaction, so only bookings that are really created count. Polled endpoints (`GET /api/queue/:id`, `GET /api/payments/:id`) are public by unguessable id and must not use the guard.
+- Customers enter the queue only through `POST /api/queue` or `POST /api/payments`. `POST /api/bookings/walk-in` and the other booking routes are staff-only (admin/employee); self-registration always creates a customer and `RegisterDto` has no `role`.
 - `BookingsService.update` applies only editable fields (startTime, status, notes, cancellationReason); `UpdateBookingDto` accepts but ignores the display fields the admin form sends.
 - The admin panel allows only the "admin" and "employee" roles (allowlist `isStaff` in `frontend/src/features/admin/stores/auth.ts`, checked at login and when a stored session is restored). Backend roles are `customer`, `employee`, `admin`.
 - Booking create/reschedule take a Postgres advisory lock per employee (`bookings/employee-schedule-lock.ts`) and check availability in the same transaction. Walk-ins overlap by design, so there is no exclusion constraint.
@@ -56,6 +57,7 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 - `/api/health` is liveness; `/api/health/ready` pings the database (503 when it is down).
 - `RequestWithShop` extends the Express Request with the `shop` property.
 - `User` hashes passwords in `@BeforeInsert`/`@BeforeUpdate` but skips values that are already bcrypt hashes; seeds may pass either.
+- The salon runs on Norwegian time whatever the server's time zone is. In the backend, "today", weekdays and times of day come from `backend/src/config/time.ts` (`startOfOsloDay`, `startOfNextOsloDay`, `osloWeekdayAndMinutes`), never `getHours`/`getDay`/`new Date(y, m, d)`. Timestamp columns are `timestamptz`. Frontend `Intl.DateTimeFormat` calls set `timeZone: 'Europe/Oslo'`.
 - Postgres TLS is on by default (hosted databases); set `DATABASE_SSL=false` for local or Docker Postgres.
 - Process entry points are one-liners: `backend/src/main.ts` → `bootstrap.ts`, `backend/src/database/seeds/seed.ts` → `run-seeds.ts`. Put logic in the latter so it stays testable; only the entry files are excluded from coverage.
 

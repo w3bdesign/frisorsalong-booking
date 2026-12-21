@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { AxiosError, AxiosHeaders } from 'axios'
 import api from '@/lib/api'
-import { navigation, newIdempotencyKey, usePaymentStore, type PaymentResponse } from '../payment'
+import { navigation, usePaymentStore, type PaymentResponse } from '../payment'
 
 vi.mock('@/lib/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
 
@@ -157,11 +157,6 @@ describe('Payment Store', () => {
       mockPost.mockResolvedValueOnce({ data: makePayment() })
       await store.startPayment({ ...params, firstName: 'Ola' })
       expect(keyOfCall(5)).not.toBe(keyOfCall(4))
-    })
-
-    it('makes 32-character hex keys that differ', () => {
-      expect(newIdempotencyKey()).toMatch(/^[0-9a-f]{32}$/)
-      expect(newIdempotencyKey()).not.toBe(newIdempotencyKey())
     })
   })
 

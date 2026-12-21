@@ -11,12 +11,13 @@ import { ServicesModule } from "./services/services.module";
 import { OrdersModule } from "./orders/orders.module";
 import { ShopsModule } from "./shops/shops.module";
 import { PaymentsModule } from "./payments/payments.module";
-import { APP_GUARD } from "@nestjs/core";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { HealthModule } from "./health/health.module";
 import { GLOBAL_RATE_LIMIT, RATE_LIMIT_MESSAGE } from "./config/rate-limits";
 import { join } from "node:path";
 import { databaseSsl } from "./config/database-ssl";
+import { UnexpectedErrorFilter } from "./config/unexpected-error.filter";
 
 @Module({
   imports: [
@@ -52,6 +53,10 @@ import { databaseSsl } from "./config/database-ssl";
     }),
   ],
   controllers: [AppController],
-  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    AppService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
+  ],
 })
 export class AppModule {}

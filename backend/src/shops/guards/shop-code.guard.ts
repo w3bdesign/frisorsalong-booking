@@ -3,13 +3,15 @@ import {
   CanActivate,
   ExecutionContext,
   UnauthorizedException,
+  HttpException,
 } from "@nestjs/common";
 import { ShopsService } from "../shops.service";
 import { Request } from "express";
 import { ShopCode } from "../entities/shop-code.entity";
 
 // Extend Express Request to include shop property
-interface RequestWithShop extends Request {
+/** A request that passed ShopCodeGuard carries the validated shop. */
+export interface RequestWithShop extends Request {
   shop?: ShopCode;
 }
 
@@ -34,9 +36,9 @@ export class ShopCodeGuard implements CanActivate {
 
       return true;
     } catch (error) {
-      // Ensure error is an Error object
-      if (error instanceof Error) {
-        throw new UnauthorizedException(error.message);
+      // The service's own HTTP errors (e.g. the daily limit) carry Norwegian messages; anything else is hidden.
+      if (error instanceof HttpException) {
+        throw error;
       }
       throw new UnauthorizedException("Ugyldig salongkode");
     }

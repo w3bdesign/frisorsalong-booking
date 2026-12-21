@@ -138,7 +138,8 @@ describe('OrdersView', () => {
   it("lists today's orders with totals and lists only active employees", () => {
     const { wrapper } = mountView({
       orders: [
-        order('o1', { totalAmount: '250.00', notes: 'Fornøyd kunde' }),
+        // 10:00 UTC is 12:00 in Oslo in June (summer time); times are shown in Oslo time.
+        order('o1', { totalAmount: '250.00', notes: 'Fornøyd kunde', completedAt: `${TODAY}T10:00:00Z` }),
         order('o2', { totalAmount: '99.50', employeeId: 'e2' }),
         order('o3', { completedAt: localNoon('2024-05-01') }),
       ],
