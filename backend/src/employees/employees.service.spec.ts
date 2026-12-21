@@ -367,6 +367,15 @@ describe('EmployeesService', () => {
       expect(ctx.bookingRepository.count).not.toHaveBeenCalled();
     });
 
+    it('should return false for an invalid end time', async () => {
+      ctx.mockEmployeeRepo.findOne.mockResolvedValue(createMockEmployee());
+
+      const result = await ctx.service.isAvailable('employee-1', startTime, new Date('not a date'));
+
+      expect(result).toBe(false);
+      expect(ctx.bookingRepository.count).not.toHaveBeenCalled();
+    });
+
     it('should ignore slots whose times are not strings', async () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(
         createMockEmployee({

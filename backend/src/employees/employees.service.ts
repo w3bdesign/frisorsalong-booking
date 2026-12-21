@@ -13,13 +13,13 @@ function generateTemporaryPassword(): string {
 }
 import { User, UserRole } from '../users/entities/user.entity';
 import { Booking } from '../bookings/entities/booking.entity';
+import { DayName, osloWeekdayAndMinutes } from '../config/time';
 
 interface TimeSlot {
   start: string;
   end: string;
 }
 
-type DayName = 'sunday' | 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday';
 
 type Availability = Record<DayName, TimeSlot[] | undefined>;
 
@@ -123,36 +123,26 @@ export class EmployeesService {
       return false;
     }
 
-    // Get day of week (0 = Sunday, 1 = Monday, etc.)
-    const dayOfWeek = startTime.getDay();
-    const dayNameMap = new Map<number, DayName>([
-      [0, 'sunday'],
-      [1, 'monday'],
-      [2, 'tuesday'],
-      [3, 'wednesday'],
-      [4, 'thursday'],
-      [5, 'friday'],
-      [6, 'saturday'],
-    ]);
-    const dayName = dayNameMap.get(dayOfWeek);
-
-    if (!dayName) {
+    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) {
       return false;
     }
+
+    // Weekday and time of day in Oslo, not in the server's time zone.
+    const start = osloWeekdayAndMinutes(startTime);
 
     // Check if employee has availability for this day
     const availabilityMap = new Map<DayName, TimeSlot[] | undefined>(
       Object.entries(employee.availability as Availability) as [DayName, TimeSlot[] | undefined][]
     );
-    const dayAvailability = availabilityMap.get(dayName);
+    const dayAvailability = availabilityMap.get(start.weekday);
     
     if (!dayAvailability || !Array.isArray(dayAvailability) || dayAvailability.length === 0) {
       return false;
     }
 
     // Check if the booking time falls within any of the available time slots
-    const bookingStart = startTime.getHours() * 60 + startTime.getMinutes();
-    const bookingEnd = endTime.getHours() * 60 + endTime.getMinutes();
+    const bookingStart = start.minutes;
+    const bookingEnd = osloWeekdayAndMinutes(endTime).minutes;
 
     const isWithinAvailability = dayAvailability.some((slot: TimeSlot) => {
       if (typeof slot.start !== 'string' || typeof slot.end !== 'string') {

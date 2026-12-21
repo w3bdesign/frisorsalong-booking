@@ -364,4 +364,14 @@ describe("Frisørsalong API (e2e)", () => {
       expect((limited?.body as { message: string }).message).toContain("For mange");
     });
   });
+
+  describe("schema", () => {
+    it("stores every timestamp with a time zone", async () => {
+      const rows = await dataSource.query<{ column: string }[]>(
+        `SELECT table_name || '.' || column_name AS column FROM information_schema.columns
+         WHERE table_schema = 'public' AND data_type = 'timestamp without time zone'`,
+      );
+      expect(rows).toEqual([]);
+    });
+  });
 });

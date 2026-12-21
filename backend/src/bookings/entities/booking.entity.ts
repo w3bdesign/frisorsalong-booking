@@ -38,10 +38,10 @@ export class Booking {
   @JoinColumn({ name: "service_id" })
   service!: Service;
 
-  @Column({ type: "timestamp" })
+  @Column({ type: "timestamptz" })
   startTime!: Date;
 
-  @Column({ type: "timestamp" })
+  @Column({ type: "timestamptz" })
   endTime!: Date;
 
   @Column({
@@ -60,15 +60,15 @@ export class Booking {
   @Column({ default: false })
   reminderSent!: boolean;
 
-  @Column({ type: "timestamp", nullable: true })
+  @Column({ type: "timestamptz", nullable: true })
   cancelledAt!: Date;
 
   @Column({ type: "text", nullable: true })
   cancellationReason!: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: "timestamptz" })
   updatedAt!: Date;
 }

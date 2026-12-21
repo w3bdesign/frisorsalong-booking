@@ -46,10 +46,10 @@ export class User {
   @Column({ type: "varchar", nullable: true })
   phoneNumber!: string | null;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: "timestamptz" })
   updatedAt!: Date;
 
   @BeforeInsert()

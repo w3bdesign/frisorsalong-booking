@@ -9,7 +9,7 @@ import { ServicesService } from "../services/services.service";
 import { CreateBookingDto } from "./dto/create-booking.dto";
 import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
 import { UpdateBookingDto } from "./dto/update-booking.dto";
-import { NotFoundException, BadRequestException, Logger } from "@nestjs/common";
+import { NotFoundException, BadRequestException } from "@nestjs/common";
 import { User, UserRole } from "../users/entities/user.entity";
 
 interface MockUser {
@@ -570,40 +570,6 @@ describe("BookingsService", () => {
         relations: { customer: true, employee: { user: true }, service: true },
         order: { startTime: "DESC" },
       });
-    });
-  });
-
-  describe("findUpcoming with no results", () => {
-    it("should log a sample of existing bookings for debugging and return an empty list", async () => {
-      const debugSpy = jest
-        .spyOn(Logger.prototype, "debug")
-        .mockImplementation(() => undefined);
-      const allBookings = [1, 2, 3, 4].map((n) => ({
-        id: `booking${n}`,
-        startTime: new Date(`2026-01-0${n}T09:00:00.000Z`),
-        status: BookingStatus.COMPLETED,
-      }));
-      mockBookingRepository.find
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce(allBookings);
-
-      const result = await service.findUpcoming();
-
-      expect(result).toEqual([]);
-      expect(mockBookingRepository.find).toHaveBeenLastCalledWith({
-        relations: { customer: true, employee: { user: true }, service: true },
-      });
-      expect(debugSpy).toHaveBeenCalledWith("Total bookings in database: 4");
-      expect(debugSpy).toHaveBeenCalledWith(
-        "Booking booking1: startTime=2026-01-01T09:00:00.000Z, status=completed"
-      );
-      expect(debugSpy).toHaveBeenCalledWith(
-        "Booking booking3: startTime=2026-01-03T09:00:00.000Z, status=completed"
-      );
-      expect(debugSpy).not.toHaveBeenCalledWith(
-        expect.stringContaining("Booking booking4:")
-      );
-      debugSpy.mockRestore();
     });
   });
 

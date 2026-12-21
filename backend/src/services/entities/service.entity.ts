@@ -30,9 +30,9 @@ export class Service {
   @ManyToMany("Employee", "services")
   employees!: import("../../employees/entities/employee.entity").Employee[];
 
-  @CreateDateColumn()
+  @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ type: "timestamptz" })
   updatedAt!: Date;
 }

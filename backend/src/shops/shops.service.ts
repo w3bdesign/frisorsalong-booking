@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { ShopCode } from "./entities/shop-code.entity";
+import { startOfOsloDay } from "../config/time";
 
 @Injectable()
 export class ShopsService {
@@ -21,11 +22,7 @@ export class ShopsService {
 
     // Check rate limiting
     const now = new Date();
-    const startOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate()
-    );
+    const startOfDay = startOfOsloDay(now);
 
     // Reset counter if it's a new day
     if (!shopCode.lastBookingTime || shopCode.lastBookingTime < startOfDay) {

@@ -2,7 +2,6 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
-  Logger,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, MoreThan, In, Between, EntityManager } from "typeorm";
@@ -20,11 +19,11 @@ import { ShopCode } from "../shops/entities/shop-code.entity";
 import { UsersService } from "../users/users.service";
 import { User, UserRole } from "../users/entities/user.entity";
 import { lockEmployeeSchedule } from "./employee-schedule-lock";
+import { startOfNextOsloDay, startOfOsloDay } from "../config/time";
 import { randomBytes, randomUUID } from "node:crypto";
 
 @Injectable()
 export class BookingsService {
-  private readonly logger = new Logger(BookingsService.name);
 
   constructor(
     @InjectRepository(Booking)
@@ -120,9 +119,8 @@ export class BookingsService {
   /** Today's bookings that are still in the queue, used to spread walk-ins across employees. */
   private countActiveToday(employeeId: string): Promise<number> {
     const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const endOfDay = new Date(startOfDay);
-    endOfDay.setDate(endOfDay.getDate() + 1);
+    const startOfDay = startOfOsloDay(now);
+    const endOfDay = startOfNextOsloDay(now);
 
     return this.bookingRepository.count({
       where: {
@@ -270,53 +268,21 @@ export class BookingsService {
     return bookings;
   }
 
-  async findUpcoming(): Promise<Booking[]> {
-    const now = new Date();
-    const startOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
-    this.logger.debug(`Finding bookings from ${startOfDay.toISOString()}`);
-
-    const bookings: Booking[] = await this.bookingRepository.find({
+  findUpcoming(): Promise<Booking[]> {
+    return this.bookingRepository.find({
       where: {
-        startTime: MoreThan(startOfDay),
+        startTime: MoreThan(startOfOsloDay()),
         status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
       },
       relations: { customer: true, employee: { user: true }, service: true },
       order: { startTime: "ASC" },
     });
-
-    this.logger.debug(`Found ${bookings.length} bookings`);
-    if (bookings.length === 0) {
-      this.logger.debug(
-        "No bookings found. Checking all bookings for debugging...",
-      );
-      const allBookings: Booking[] = await this.bookingRepository.find({
-        relations: { customer: true, employee: { user: true }, service: true },
-      });
-      this.logger.debug(`Total bookings in database: ${allBookings.length}`);
-      this.logger.debug("Sample booking dates:");
-      allBookings.slice(0, 3).forEach((booking: Booking) => {
-        this.logger.debug(
-          `Booking ${booking.id}: startTime=${booking.startTime.toISOString()}, status=${booking.status}`,
-        );
-      });
-    }
-
-    return bookings;
   }
 
   async getUpcomingCount(): Promise<UpcomingCountResponseDto> {
     const now = new Date();
-    const startOfDay = new Date(
-      now.getFullYear(),
-      now.getMonth(),
-      now.getDate(),
-    );
-    const endOfDay = new Date(startOfDay);
-    endOfDay.setDate(endOfDay.getDate() + 1);
+    const startOfDay = startOfOsloDay(now);
+    const endOfDay = startOfNextOsloDay(now);
 
     const bookings: Booking[] = await this.bookingRepository.find({
       where: {
