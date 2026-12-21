@@ -3,9 +3,10 @@
 This file provides guidance to agents when working with code in this repository.
 
 ## Layout
-- `backend/` - NestJS 12 API (CommonJS project, TypeORM 1, PostgreSQL, TypeScript 6). All routes are under `/api`; Swagger at `/api-docs`.
+- `backend/` - NestJS 12 API (CommonJS project, TypeORM 1, PostgreSQL, TypeScript 6). All routes are under `/api`; Swagger at `/api-docs` (off when `NODE_ENV=production` unless `SWAGGER_ENABLED=true`).
 - `frontend/` - one Vue 3 app (strict TypeScript, Pinia, Tailwind CSS 4): customer pages at `/`, `/booking`, `/payment`, `/payment/return`, the TV queue at `/tv-display`, and the admin panel under `/admin/*` (lazy-loaded). Code lives in `src/features/{customer,admin}`; shared code in `src/lib`, `src/components/base` and `src/layouts`.
-- `DOCS/` - architecture, conventions and `PAYMENTS.md`. `screenshots/` - current screenshots used by the README.
+- `deploy/` - production override (`docker-compose.prod.yml`: Caddy with HTTPS and security headers, nightly `pg_dump` to `backups/`) and `Caddyfile`; `DOCS/DEPLOY.md` explains setup.
+- `DOCS/` - architecture, conventions, `PAYMENTS.md` and `DEPLOY.md`. `screenshots/` - current screenshots used by the README.
 
 ## Agent Tooling
 - Project skills live in `.claude/skills/`: NestJS (`nestjs*`, from `@nestjs/skills`), `agent-browser`, and `impeccable`.
@@ -93,4 +94,5 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 - TypeScript is pinned to 6.0.x: typescript-eslint and ts-jest do not support TypeScript 7 yet.
 - All API routes are prefixed with `/api` globally; the frontend calls same-origin `/api` (Vite proxy in dev, nginx in Docker).
 - The admin session uses the localStorage key `admin_token` specifically (not a generic `token`).
-- Swagger docs are available at `/api-docs` with persistent authorization.
+- Swagger docs are available at `/api-docs` with persistent authorization (not in production).
+- The environment is validated at startup (`backend/src/config/env.validation.ts`): add new required variables there. CORS allows only `PUBLIC_APP_URL`.
