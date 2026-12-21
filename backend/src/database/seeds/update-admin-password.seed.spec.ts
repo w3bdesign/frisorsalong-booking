@@ -155,7 +155,7 @@ describe('updateAdminPassword', () => {
     expect(console.error).toHaveBeenCalledWith('Error updating admin password:', dbError);
   });
 
-  it('should log password analysis information', async () => {
+  it('never logs the password', async () => {
     // Mock finding the admin user
     (mockUserRepository.findOne as jest.Mock)
       .mockResolvedValueOnce({ ...mockUserEntity })
@@ -163,10 +163,8 @@ describe('updateAdminPassword', () => {
 
     await updateAdminPassword(mockDataSource as DataSource);
 
-    // Verify password analysis was logged
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('Password analysis before update'));
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('Raw password'), 'new-password');
-    expect(console.log).toHaveBeenCalledWith(expect.stringContaining('Length'), expect.any(Number));
+    const logged = JSON.stringify((console.log as jest.Mock).mock.calls);
+    expect(logged).not.toContain('new-password');
     expect(console.log).toHaveBeenCalledWith('Admin password updated in database');
     expect(console.log).toHaveBeenCalledWith('Password verification after update:', true);
   });

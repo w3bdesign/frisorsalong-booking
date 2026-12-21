@@ -91,13 +91,13 @@ describe("AuthService", () => {
       );
     });
 
-    it("should wrap unexpected errors in InternalServerErrorException", async () => {
+    it("hides unexpected error details behind a Norwegian message", async () => {
       mockUsersService.create.mockRejectedValueOnce(new Error("db down"));
 
       const promise = service.register(registerDto);
 
       await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
-      await expect(promise).rejects.toThrow("db down");
+      await expect(promise).rejects.toThrow("Feil under registrering");
     });
 
     it("should use a Norwegian fallback message for non-Error failures", async () => {
@@ -148,13 +148,13 @@ describe("AuthService", () => {
       );
     });
 
-    it("should wrap unexpected errors in InternalServerErrorException", async () => {
+    it("hides unexpected error details behind a Norwegian message", async () => {
       mockUsersService.findByEmail.mockRejectedValueOnce(new Error("db down"));
 
       const promise = service.login(loginDto);
 
       await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
-      await expect(promise).rejects.toThrow("db down");
+      await expect(promise).rejects.toThrow("Feil under innlogging");
     });
 
     it("should use a Norwegian fallback message for non-Error failures", async () => {

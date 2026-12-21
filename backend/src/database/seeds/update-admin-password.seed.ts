@@ -21,15 +21,7 @@ export const updateAdminPassword = async (dataSource: DataSource): Promise<void>
       );
     }
 
-    console.log("\nPassword analysis before update:");
-    console.log("Raw password:", adminPassword);
-    console.log("Length:", adminPassword.length);
-    console.log("Character codes:");
-    for (let i = 0; i < adminPassword.length; i++) {
-      console.log(`${i}: '${adminPassword.charAt(i)}' (${adminPassword.charCodeAt(i)})`);
-    }
-
-    // Find admin user
+    // Find admin user (never log the password itself)
     const adminUser = await userRepository.findOne({
       where: { email: adminEmail },
     });

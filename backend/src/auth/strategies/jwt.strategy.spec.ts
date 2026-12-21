@@ -1,10 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { UnauthorizedException } from '@nestjs/common';
+import { Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtStrategy } from './jwt.strategy';
 import { User, UserRole } from '../../users/entities/user.entity';
-import { Request } from 'express';
 
 interface JwtPayload {
   sub: string;
@@ -62,12 +61,6 @@ describe('JwtStrategy', () => {
   });
 
   describe('validate', () => {
-    const mockRequest = {
-      headers: {
-        authorization: 'Bearer test-token'
-      }
-    } as Request;
-
     const mockPayload: JwtPayload = {
       sub: 'user-123',
       email: 'test@example.com'
@@ -84,7 +77,7 @@ describe('JwtStrategy', () => {
     it('should return user when payload is valid', async () => {
       mockUsersRepository.findOne.mockResolvedValue(mockUser);
 
-      const result = await strategy.validate(mockRequest, mockPayload);
+      const result = await strategy.validate(mockPayload);
 
       expect(result).toEqual({
         id: mockUser.id,
@@ -103,7 +96,7 @@ describe('JwtStrategy', () => {
     it('should throw UnauthorizedException when user is not found', async () => {
       mockUsersRepository.findOne.mockResolvedValue(null);
 
-      await expect(strategy.validate(mockRequest, mockPayload))
+      await expect(strategy.validate(mockPayload))
         .rejects
         .toThrow(new UnauthorizedException('Fant ikke brukeren'));
 
@@ -116,7 +109,7 @@ describe('JwtStrategy', () => {
     it('should throw UnauthorizedException when payload is invalid', async () => {
       const invalidPayload = {} as JwtPayload;
 
-      await expect(strategy.validate(mockRequest, invalidPayload))
+      await expect(strategy.validate(invalidPayload))
         .rejects
         .toThrow(new UnauthorizedException('Ugyldig innhold i token'));
 
@@ -126,7 +119,7 @@ describe('JwtStrategy', () => {
     it('should throw UnauthorizedException when payload is missing required fields', async () => {
       const incompletePayload: Partial<JwtPayload> = { iat: 123456789 };
 
-      await expect(strategy.validate(mockRequest, incompletePayload as JwtPayload))
+      await expect(strategy.validate(incompletePayload as JwtPayload))
         .rejects
         .toThrow(new UnauthorizedException('Ugyldig innhold i token'));
 
@@ -137,42 +130,39 @@ describe('JwtStrategy', () => {
       const dbError = new Error('Database connection failed');
       mockUsersRepository.findOne.mockRejectedValue(dbError);
 
-      // Suppress console.error for this test
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const loggerSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 
-      await expect(strategy.validate(mockRequest, mockPayload))
-        .rejects
-        .toThrow(UnauthorizedException);
+      const promise = strategy.validate(mockPayload);
+      await expect(promise).rejects.toThrow(new UnauthorizedException('Validering av token feilet'));
+      // The database message is logged on the server, never sent to the client.
+      expect(loggerSpy).toHaveBeenCalledWith('Token validation failed', expect.stringContaining('Database connection failed'));
 
       expect(mockUsersRepository.findOne).toHaveBeenCalledWith({
         where: { id: mockPayload.sub },
         select: { id: true, email: true, firstName: true, lastName: true, role: true },
       });
 
-      // Restore console.error
-      consoleErrorSpy.mockRestore();
+      loggerSpy.mockRestore();
     });
 
     it('should throw UnauthorizedException when the stored user is incomplete', async () => {
       mockUsersRepository.findOne.mockResolvedValue({ ...mockUser, firstName: undefined });
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 
-      await expect(strategy.validate(mockRequest, mockPayload))
+      await expect(strategy.validate(mockPayload))
         .rejects
         .toThrow(new UnauthorizedException('Ugyldige brukerdata'));
-
-      consoleErrorSpy.mockRestore();
     });
 
     it('should use a generic message when a non-Error value is thrown', async () => {
       mockUsersRepository.findOne.mockRejectedValue('connection reset');
-      const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      const loggerSpy = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 
-      await expect(strategy.validate(mockRequest, mockPayload))
+      await expect(strategy.validate(mockPayload))
         .rejects
         .toThrow(new UnauthorizedException('Validering av token feilet'));
+      expect(loggerSpy).toHaveBeenCalledWith('Token validation failed', 'connection reset');
 
-      consoleErrorSpy.mockRestore();
+      loggerSpy.mockRestore();
     });
   });
 

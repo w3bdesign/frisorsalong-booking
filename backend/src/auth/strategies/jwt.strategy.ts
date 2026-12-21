@@ -1,11 +1,10 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { Injectable, Logger, UnauthorizedException } from "@nestjs/common";
 import { PassportStrategy } from "@nestjs/passport";
 import { ExtractJwt, Strategy } from "passport-jwt";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { User } from "../../users/entities/user.entity";
-import { Request } from "express";
 
 interface JwtPayload {
   sub: string;
@@ -24,6 +23,8 @@ interface SafeUser {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
+  private readonly logger = new Logger(JwtStrategy.name);
+
   constructor(
     private readonly configService: ConfigService,
     @InjectRepository(User)
@@ -40,22 +41,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: jwtExtractor,
       ignoreExpiration: false,
       secretOrKey: jwtSecret,
-      passReqToCallback: true,
     });
   }
 
-  async validate(request: Request, payload: JwtPayload): Promise<SafeUser> {
+  // Never log tokens, headers or user data here: logs must not hold credentials or personal data.
+  async validate(payload: JwtPayload): Promise<SafeUser> {
     try {
-      // Log the incoming request headers
-      console.log("JWT Strategy - Headers:", request.headers);
-      console.log(
-        "JWT Strategy - Authorization:",
-        request.headers.authorization
-      );
-      console.log("JWT Strategy - Payload:", payload);
-
       if (!this.isValidPayload(payload)) {
-        console.log("JWT Strategy - Invalid payload");
         throw new UnauthorizedException("Ugyldig innhold i token");
       }
 
@@ -65,16 +57,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       });
 
       if (!user) {
-        console.log("JWT Strategy - User not found:", payload.sub);
         throw new UnauthorizedException("Fant ikke brukeren");
       }
 
       if (!this.isValidUser(user)) {
-        console.log("JWT Strategy - Invalid user data:", user);
         throw new UnauthorizedException("Ugyldige brukerdata");
       }
-
-      console.log("JWT Strategy - Found User:", user);
 
       // Return a plain object instead of the entity
       return {
@@ -85,13 +73,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         role: user.role,
       };
     } catch (error: unknown) {
-      console.error("JWT Strategy - Validation error:", error);
       if (error instanceof UnauthorizedException) {
         throw error;
       }
-      throw new UnauthorizedException(
-        error instanceof Error ? error.message : "Validering av token feilet"
-      );
+      // Unexpected failures (e.g. the database) are logged here, never sent to the client.
+      this.logger.error("Token validation failed", error instanceof Error ? error.stack : String(error));
+      throw new UnauthorizedException("Validering av token feilet");
     }
   }
 

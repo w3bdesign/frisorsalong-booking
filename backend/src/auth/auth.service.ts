@@ -3,6 +3,7 @@ import {
   UnauthorizedException,
   ConflictException,
   InternalServerErrorException,
+  Logger,
 } from "@nestjs/common";
 
 import { JwtService } from "@nestjs/jwt";
@@ -14,6 +15,8 @@ import { User, UserRole } from "../users/entities/user.entity";
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
@@ -47,9 +50,8 @@ export class AuthService {
       if (error instanceof ConflictException) {
         throw error;
       }
-      if (error instanceof Error) {
-        throw new InternalServerErrorException(error.message);
-      }
+      // Internal details (e.g. database errors) are logged, never sent to the client.
+      this.logger.error("Registration failed", error instanceof Error ? error.stack : String(error));
       throw new InternalServerErrorException("Feil under registrering");
     }
   }
@@ -80,9 +82,7 @@ export class AuthService {
       if (error instanceof UnauthorizedException) {
         throw error;
       }
-      if (error instanceof Error) {
-        throw new InternalServerErrorException(error.message);
-      }
+      this.logger.error("Login failed", error instanceof Error ? error.stack : String(error));
       throw new InternalServerErrorException("Feil under innlogging");
     }
   }
