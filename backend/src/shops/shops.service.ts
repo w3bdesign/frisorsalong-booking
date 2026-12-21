@@ -1,8 +1,11 @@
-import { Injectable, UnauthorizedException } from "@nestjs/common";
+import { HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import { Repository } from "typeorm";
+import { EntityManager, Repository } from "typeorm";
+import { randomBytes } from "node:crypto";
 import { ShopCode } from "./entities/shop-code.entity";
 import { startOfOsloDay } from "../config/time";
+
+export const DAILY_LIMIT_MESSAGE = "Dagens grense for bestillinger er nådd";
 
 @Injectable()
 export class ShopsService {
@@ -11,6 +14,11 @@ export class ShopsService {
     private readonly shopCodeRepository: Repository<ShopCode>
   ) {}
 
+  /**
+   * Checks that the code exists and is active. It does not count anything: the
+   * daily limit is charged by `consumeDailySlot` when a walk-in is actually
+   * created, so polling, invalid requests and declined payments use up nothing.
+   */
   async validateShopCode(code: string): Promise<ShopCode> {
     const shopCode = await this.shopCodeRepository.findOne({
       where: { code, isActive: true },
@@ -19,33 +27,37 @@ export class ShopsService {
     if (!shopCode) {
       throw new UnauthorizedException("Ugyldig salongkode");
     }
+    return shopCode;
+  }
 
-    // Check rate limiting
-    const now = new Date();
-    const startOfDay = startOfOsloDay(now);
+  /**
+   * Takes one of today's walk-in slots in a single atomic UPDATE (no
+   * read-then-save, so concurrent requests cannot both take the last slot).
+   * Run it in the walk-in's transaction: if the booking fails, the slot is
+   * given back by the rollback. The count restarts at Oslo midnight.
+   */
+  async consumeDailySlot(shopId: string, manager: EntityManager): Promise<void> {
+    const isNewDay = "last_booking_time IS NULL OR last_booking_time < :startOfDay";
+    const result = await manager
+      .createQueryBuilder()
+      .update(ShopCode)
+      .set({
+        todayBookingCount: () => `CASE WHEN ${isNewDay} THEN 1 ELSE today_booking_count + 1 END`,
+        lastBookingTime: () => "now()",
+      })
+      .where("id = :shopId", { shopId })
+      .andWhere(`(CASE WHEN ${isNewDay} THEN 0 ELSE today_booking_count END) < daily_booking_limit`)
+      .setParameter("startOfDay", startOfOsloDay())
+      .execute();
 
-    // Reset counter if it's a new day
-    if (!shopCode.lastBookingTime || shopCode.lastBookingTime < startOfDay) {
-      shopCode.todayBookingCount = 0;
+    if (!result.affected) {
+      throw new HttpException(DAILY_LIMIT_MESSAGE, HttpStatus.TOO_MANY_REQUESTS);
     }
-
-    // Check if daily limit is reached
-    if (shopCode.todayBookingCount >= shopCode.dailyBookingLimit) {
-      throw new UnauthorizedException("Dagens grense for bestillinger er nådd");
-    }
-
-    // Update booking count and time
-    shopCode.todayBookingCount++;
-    shopCode.lastBookingTime = now;
-    const updatedShopCode: ShopCode = await this.shopCodeRepository.save(shopCode);
-
-    return updatedShopCode;
   }
 
   async createShopCode(shopName: string, code?: string): Promise<ShopCode> {
-    // Generate a random code if none provided
-    const shopCode =
-      code ?? Math.random().toString(36).substring(2, 8).toUpperCase();
+    // Generate an unguessable code if none is given (crypto, not Math.random).
+    const shopCode = code ?? randomBytes(8).toString("hex").toUpperCase();
 
     const newShopCode = this.shopCodeRepository.create({
       code: shopCode,

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { BookingsService } from './bookings.service';
 import { BookingsController } from './bookings.controller';
+import { QueueController } from './queue.controller';
 import { UsersModule } from '../users/users.module';
 import { EmployeesModule } from '../employees/employees.module';
 import { ServicesModule } from '../services/services.module';
@@ -21,7 +22,7 @@ import { SharedModule } from '../shared/shared.module';
     ShopsModule,
     AuthModule,
   ],
-  controllers: [BookingsController],
+  controllers: [BookingsController, QueueController],
   providers: [
     BookingsService,
     RolesGuard,

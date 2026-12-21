@@ -19,17 +19,10 @@ import { BookingResponseDto } from "./dto/booking-response.dto";
 import { UpcomingCountResponseDto } from "./dto/upcoming-count-response.dto";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
-import { ShopCodeGuard } from "../shops/guards/shop-code.guard";
+import { ShopCodeGuard, RequestWithShop } from "../shops/guards/shop-code.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
 import { UserRole } from "../users/entities/user.entity";
-import { Request } from "express";
-import { ShopCode } from "../shops/entities/shop-code.entity";
 import { Order } from "../orders/entities/order.entity";
-
-// Extend Express Request to include shop property
-interface RequestWithShop extends Request {
-  shop?: ShopCode;
-}
 
 @Controller("bookings")
 export class BookingsController {

@@ -10,7 +10,8 @@ import { Request } from "express";
 import { ShopCode } from "../entities/shop-code.entity";
 
 // Extend Express Request to include shop property
-interface RequestWithShop extends Request {
+/** A request that passed ShopCodeGuard carries the validated shop. */
+export interface RequestWithShop extends Request {
   shop?: ShopCode;
 }
 

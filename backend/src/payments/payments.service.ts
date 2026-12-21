@@ -10,7 +10,8 @@ import {
 import { isUUID } from "class-validator";
 import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
-import { In, QueryFailedError, Repository } from "typeorm";
+import { In, Repository } from "typeorm";
+import { isUniqueViolation } from "../shared/database-errors";
 import { BookingsService } from "../bookings/bookings.service";
 import { Booking, BookingStatus } from "../bookings/entities/booking.entity";
 import { ShopCode } from "../shops/entities/shop-code.entity";
@@ -44,12 +45,6 @@ function cancellationReasonFor(status: PaymentStatus): string {
 const PAYMENT_RELATIONS = { booking: { service: true, customer: true } };
 
 /** True when `error` is Postgres rejecting a duplicate in the named unique index. */
-function isUniqueViolation(error: unknown, constraint: string): boolean {
-  if (!(error instanceof QueryFailedError)) return false;
-  const driverError = error.driverError as { code?: unknown; constraint?: unknown };
-  return driverError.code === "23505" && driverError.constraint === constraint;
-}
-
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);

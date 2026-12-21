@@ -22,8 +22,9 @@ import { Request } from "express";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import { PAYMENT_START_RATE_LIMIT } from "../config/rate-limits";
 import { parseUuid } from "../config/validation";
-import { ShopCodeGuard } from "../shops/guards/shop-code.guard";
-import { ShopCode } from "../shops/entities/shop-code.entity";
+import { PaymentModeGuard } from "../config/payment-mode";
+import { assertIdempotencyKey } from "../shared/idempotency";
+import { ShopCodeGuard, RequestWithShop } from "../shops/guards/shop-code.guard";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
@@ -33,13 +34,6 @@ import { StartPaymentDto } from "./dto/start-payment.dto";
 import { PaymentResponseDto } from "./dto/payment-response.dto";
 import { WebhookHeaders } from "./payment-provider.interface";
 
-interface RequestWithShop extends Request {
-  shop?: ShopCode;
-}
-
-/** Printable ASCII, as Stripe and the IETF Idempotency-Key draft use; a UUID fits. */
-const IDEMPOTENCY_KEY_PATTERN = /^[\x21-\x7E]{1,255}$/;
-
 @ApiTags("payments")
 @Controller("payments")
 export class PaymentsController {
@@ -47,7 +41,8 @@ export class PaymentsController {
 
   @Post()
   @Throttle(PAYMENT_START_RATE_LIMIT)
-  @UseGuards(ShopCodeGuard)
+  // The mode guard runs first, so a request in the wrong mode never reaches the shop code.
+  @UseGuards(PaymentModeGuard("online"), ShopCodeGuard)
   @ApiOperation({ summary: "Start an online-paid walk-in booking" })
   @ApiHeader({ name: "x-shop-code", required: true })
   @ApiHeader({
@@ -65,11 +60,7 @@ export class PaymentsController {
     if (!request.shop) {
       throw new BadRequestException("Salonginformasjon mangler");
     }
-    if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
-      throw new BadRequestException(
-        "Idempotency-Key må være 1–255 synlige ASCII-tegn",
-      );
-    }
+    assertIdempotencyKey(idempotencyKey);
     return this.paymentsService.startWalkInPayment(dto, request.shop, idempotencyKey);
   }
 
