@@ -30,8 +30,6 @@ Object.assign(process.env, {
   DATABASE_URL: E2E_DATABASE_URL,
   DATABASE_SSL: process.env.E2E_DATABASE_SSL ?? "false",
   JWT_SECRET: randomUUID(),
-  // Most tests cover online payment; the queue tests switch to in_salon (ConfigService reads process.env per call).
-  PAYMENT_MODE: "online",
   PAYMENT_PROVIDER: "fake",
   FAKE_PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET,
   ADMIN_EMAIL: ADMIN.email,
@@ -93,6 +91,10 @@ describe("Frisørsalong API (e2e)", () => {
     await app.init();
     server = app.getHttpServer() as Server;
     dataSource = app.get(DataSource);
+    // Set after startup on purpose: ConfigService serves the values validated at
+    // startup, and only keys missing there are read live from process.env. That
+    // lets most tests use online payment and the queue tests switch to in_salon.
+    process.env.PAYMENT_MODE = "online";
     await dataSource.query(
       `UPDATE shop_codes SET opening_hours = $1, last_join_minutes_before_close = 0`,
       [JSON.stringify(ALWAYS_OPEN)],

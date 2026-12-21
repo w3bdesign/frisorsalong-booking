@@ -17,12 +17,14 @@ import { HealthModule } from "./health/health.module";
 import { GLOBAL_RATE_LIMIT, RATE_LIMIT_MESSAGE } from "./config/rate-limits";
 import { join } from "node:path";
 import { databaseSsl } from "./config/database-ssl";
+import { validateEnv } from "./config/env.validation";
 import { UnexpectedErrorFilter } from "./config/unexpected-error.filter";
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      validate: validateEnv,
     }),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],

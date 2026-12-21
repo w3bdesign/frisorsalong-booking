@@ -60,9 +60,12 @@ export const runSeeds = async (dataSource: DataSource): Promise<boolean> => {
     console.log('Creating initial data...');
     await createInitialData(dataSource);
 
-    // Sample bookings and orders only go into an empty database, so the seed
-    // can be re-run safely.
-    if ((await dataSource.getRepository(Booking).count()) > 0) {
+    // Sample bookings and orders only go into an empty development database,
+    // so the seed can be re-run safely and a real salon starts with no fake
+    // customers.
+    if (process.env.NODE_ENV === 'production') {
+      console.log('Production; skipping sample bookings and orders');
+    } else if ((await dataSource.getRepository(Booking).count()) > 0) {
       console.log('Bookings already exist; skipping sample bookings and orders');
     } else {
       console.log('Creating sample bookings...');

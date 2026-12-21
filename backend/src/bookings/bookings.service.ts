@@ -70,6 +70,10 @@ export class BookingsService {
 
     // Verify service exists (findOne throws NotFoundException if not found)
     const service = await this.servicesService.findOne(serviceId);
+    if (!service.isActive) {
+      // E.g. a customer whose page still shows a service the salon has stopped offering.
+      throw new BadRequestException("Tjenesten tilbys ikke lenger");
+    }
 
     // The walk-in goes to the working employee who is free first, so the wait
     // the customer was shown is the wait they get.

@@ -179,7 +179,7 @@ describe("BookingsService", () => {
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    const mockService = { id: "service1", duration: 30, price: 50 };
+    const mockService = { id: "service1", duration: 30, price: 50, isActive: true };
     const mockEmployee = { id: "emp1", isActive: true };
     const mockCustomer = { id: "cust1" };
     const createWalkInDto: CreateWalkInBookingDto = {
@@ -310,6 +310,15 @@ describe("BookingsService", () => {
       await expect(
         service.createWalkIn(createWalkInDto, mockShop)
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it("refuses a service the salon no longer offers", async () => {
+      mockServicesService.findOne.mockResolvedValue({ ...mockService, isActive: false });
+
+      await expect(service.createWalkIn(createWalkInDto, mockShop)).rejects.toThrow(
+        new BadRequestException("Tjenesten tilbys ikke lenger"),
+      );
+      expect(mockUserRepository.save).not.toHaveBeenCalled();
     });
 
     it("should throw BadRequestException when no employees are active", async () => {
