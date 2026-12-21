@@ -21,7 +21,7 @@ This file provides guidance to agents when working with code in this repository.
   - `pnpm test:e2e` - boots the real app against PostgreSQL (`E2E_DATABASE_URL` is required, e.g. `postgresql://frisor:<password>@localhost:5432/frisor_e2e`). It DROPS and rebuilds that database every run; never point it at real data.
 - Frontend (run from `frontend/`): `pnpm type-check`, `pnpm lint:check`, `pnpm test:coverage`, `pnpm build-only`; `pnpm dev` proxies `/api` to `http://localhost:3000`.
 - Full stack: `cp .env.example .env` and fill in the secrets (compose has no defaults for them), then `docker compose up --build` (app on http://localhost:8080, API on :3000) and `docker compose run --rm backend pnpm seed`.
-- No credentials in code: Docker reads them from `.env`, CI generates a per-run database password, and the e2e tests generate their own. SonarCloud fails the quality gate on hard-coded passwords.
+- No credentials in code: Docker reads them from `.env`, CI's throwaway Postgres uses trust auth (no password), and the e2e tests generate their own. SonarCloud fails the quality gate on hard-coded passwords.
 
 ## Non-Standard Patterns
 - JWT strategy includes extensive console.log debugging (`backend/src/auth/strategies/jwt.strategy.ts`) - intentional for production troubleshooting.
