@@ -5,6 +5,7 @@ import type { Server } from "node:http";
 import request from "supertest";
 import { DataSource } from "typeorm";
 import { createValidationPipe } from "../src/config/validation";
+import { osloDateString } from "../src/config/time";
 
 /**
  * End-to-end tests against a real PostgreSQL database.
@@ -39,6 +40,15 @@ Object.assign(process.env, {
   EMPLOYEE_PASSWORD: `E1!${randomUUID()}`,
   EMPLOYEE_PHONE: "+4712345678",
 });
+
+// Open around the clock, so the queue tests pass at any time of day; the
+// opening-hours tests set real hours themselves.
+const ALWAYS_OPEN = Object.fromEntries(
+  ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [
+    day,
+    { open: "00:00", close: "23:59" },
+  ]),
+);
 
 interface PaymentBody {
   id: string;
@@ -83,6 +93,10 @@ describe("Frisørsalong API (e2e)", () => {
     await app.init();
     server = app.getHttpServer() as Server;
     dataSource = app.get(DataSource);
+    await dataSource.query(
+      `UPDATE shop_codes SET opening_hours = $1, last_join_minutes_before_close = 0`,
+      [JSON.stringify(ALWAYS_OPEN)],
+    );
 
     const services = await request(server).get("/api/services").expect(200);
     service = (services.body as ServiceBody[])[0];
@@ -437,6 +451,78 @@ describe("Frisørsalong API (e2e)", () => {
       process.env.PAYMENT_MODE = "online";
       await join({ serviceId: service.id, firstName: "Kari" }).expect(404);
       await request(server).get("/api/config").expect(200, { paymentMode: "online" });
+    });
+  });
+
+  describe("opening hours and salon settings", () => {
+    let adminToken: string;
+    const settings = (overrides: object = {}) => ({
+      shopName: "E2E-salong",
+      dailyBookingLimit: 100,
+      lastJoinMinutesBeforeClose: 0,
+      openingHours: ALWAYS_OPEN,
+      closedDates: [],
+      ...overrides,
+    });
+    const save = (body: object, token = adminToken) =>
+      request(server).put("/api/shop/settings").set("Authorization", `Bearer ${token}`).send(body);
+
+    beforeAll(async () => {
+      const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
+      adminToken = (login.body as { token: string }).token;
+    });
+
+    afterAll(async () => {
+      await save(settings()).expect(200);
+    });
+
+    it("tells the customer pages whether the salon takes walk-ins", async () => {
+      const response = await request(server).get("/api/shop/status").set("x-shop-code", "SHOP123").expect(200);
+      expect(response.body).toMatchObject({ isOpen: true, acceptsWalkIns: true, nextOpening: null });
+      await request(server).get("/api/shop/status").expect(401);
+    });
+
+    it("lets only admins read and change the settings", async () => {
+      const employee = await request(server)
+        .post("/api/auth/login")
+        .send({ email: "employee@e2e.test", password: process.env.EMPLOYEE_PASSWORD })
+        .expect(201);
+      const employeeToken = (employee.body as { token: string }).token;
+      await request(server).get("/api/shop/settings").set("Authorization", `Bearer ${employeeToken}`).expect(403);
+      await save(settings(), employeeToken).expect(403);
+
+      const saved = await save(settings({ closedDates: ["2027-01-01", "2026-12-25"] })).expect(200);
+      expect((saved.body as { closedDates: string[] }).closedDates).toEqual(["2026-12-25", "2027-01-01"]);
+      const read = await request(server).get("/api/shop/settings").set("Authorization", `Bearer ${adminToken}`).expect(200);
+      expect(read.body).toEqual(saved.body);
+    });
+
+    it("explains bad opening hours in Norwegian", async () => {
+      const backwards = await save(settings({ openingHours: { ...ALWAYS_OPEN, friday: { open: "17:00", close: "09:00" } } })).expect(400);
+      expect((backwards.body as { message: string }).message).toBe("Fredag: Åpningstiden må være før stengetiden");
+
+      const badFormat = await save(settings({ openingHours: { ...ALWAYS_OPEN, monday: { open: "9", close: "17:00" } } })).expect(400);
+      expect((badFormat.body as { message: string[] }).message).toContain("Mandag: Åpningstiden har ugyldig format");
+    });
+
+    it("turns walk-ins away on a closed day and says when it opens", async () => {
+      await save(settings({ closedDates: [osloDateString(new Date())] })).expect(200);
+
+      const status = await request(server).get("/api/shop/status").set("x-shop-code", "SHOP123").expect(200);
+      expect(status.body).toMatchObject({ isOpen: false, acceptsWalkIns: false });
+      expect((status.body as { nextOpening: { time: string } }).nextOpening.time).toBe("00:00");
+
+      process.env.PAYMENT_MODE = "in_salon";
+      try {
+        const refused = await request(server)
+          .post("/api/queue")
+          .set("x-shop-code", "SHOP123")
+          .send({ serviceId: service.id, firstName: "Stengt" })
+          .expect(409);
+        expect((refused.body as { message: string }).message).toBe("Salongen er stengt nå");
+      } finally {
+        process.env.PAYMENT_MODE = "online";
+      }
     });
   });
 

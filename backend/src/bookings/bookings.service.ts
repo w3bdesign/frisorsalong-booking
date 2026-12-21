@@ -316,6 +316,8 @@ export class BookingsService {
       const existing = await this.findByIdempotencyKey(idempotencyKey);
       if (existing) return this.replayJoin(existing, dto);
     }
+    // After the replay: a retry of a join that succeeded before closing still gets its ticket.
+    this.shopsService.assertAcceptsWalkIns(shop);
 
     let booking: Booking;
     try {

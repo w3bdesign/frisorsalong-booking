@@ -70,9 +70,18 @@ describe("norwegianValidationMessages", () => {
   it("flattens nested errors and uses the dotted path for unlabelled fields", () => {
     expect(
       norwegianValidationMessages([
+        error("settings", undefined, [error("extra", { isArray: "x" })]),
+      ]),
+    ).toEqual(["settings.extra må være en liste"]);
+  });
+
+  it("says which day a nested opening-hours error belongs to", () => {
+    expect(
+      norwegianValidationMessages([
+        error("openingHours", undefined, [error("monday", undefined, [error("open", { matches: "x" })])]),
         error("availability", undefined, [error("monday", { isArray: "x" })]),
       ]),
-    ).toEqual(["availability.monday må være en liste"]);
+    ).toEqual(["Mandag: Åpningstiden har ugyldig format", "Tilgjengelighet: Mandag må være en liste"]);
   });
 });
 

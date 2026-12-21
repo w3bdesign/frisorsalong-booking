@@ -12,6 +12,7 @@ import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
 import { UpdateBookingDto } from "./dto/update-booking.dto";
 import { NotFoundException, BadRequestException, UnprocessableEntityException } from "@nestjs/common";
 import { ShopCode } from "../shops/entities/shop-code.entity";
+import { DEFAULT_OPENING_HOURS } from "../shops/opening-hours";
 import { User, UserRole } from "../users/entities/user.entity";
 
 interface MockUser {
@@ -114,6 +115,7 @@ const mockServicesService = {
 
 const mockShopsService = {
   consumeDailySlot: jest.fn().mockResolvedValue(undefined),
+  assertAcceptsWalkIns: jest.fn(),
 };
 
 async function createTestModule(): Promise<TestingModule> {
@@ -166,6 +168,9 @@ describe("BookingsService", () => {
       dailyBookingLimit: 100,
       lastBookingTime: new Date(),
       todayBookingCount: 0,
+      openingHours: DEFAULT_OPENING_HOURS,
+      closedDates: [],
+      lastJoinMinutesBeforeClose: 30,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
