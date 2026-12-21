@@ -29,6 +29,8 @@ services:
       TZ: Europe/Oslo
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       JWT_EXPIRATION: ${JWT_EXPIRATION:-1h}
+      # in_salon: join the queue and pay at the counter; online: pay with the provider first.
+      PAYMENT_MODE: ${PAYMENT_MODE:-in_salon}
       PAYMENT_PROVIDER: fake
       # The image runs with NODE_ENV=production, so the fake provider must be allowed explicitly.
       PAYMENT_ALLOW_FAKE: "true"
