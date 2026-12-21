@@ -11,35 +11,34 @@ export interface Employee {
 
 export interface WaitingSlot {
   id: string
-  customerName?: string
-  estimatedTime?: number
-  assignedTo?: string
+  customerName: string
+  estimatedTime: number
+  /** The employee the customer waits for. */
+  assignedTo: string
 }
 
+/** `GET /api/bookings/upcoming/count`: one estimate shared by the front page, the form and the TV. */
 interface QueueResponse {
   count: number
   customers: {
     firstName: string
     estimatedWaitingTime: number
+    employeeId: string
   }[]
+  staff: { id: string; firstName: string }[]
+  estimatedWaitForNewCustomer: number | null
 }
 
+/** Colours for the staff on the TV, in the order the API lists them. */
+const STAFF_COLORS = ['bg-sky-400', 'bg-fuchsia-400', 'bg-amber-400', 'bg-emerald-400', 'bg-rose-400', 'bg-violet-400']
+/** A customer whose employee has gone off duty. */
+const OFF_DUTY_COLOR = 'bg-gray-400'
+
 export const useDisplayStore = defineStore('display', () => {
-  // Keep employees hardcoded as per requirements
-  const employees = ref<Employee[]>([
-    {
-      id: '1',
-      name: 'Gladys',
-      color: 'bg-sky-400',
-      isActive: true,
-    },
-    {
-      id: '2',
-      name: 'Veronika',
-      color: 'bg-fuchsia-400',
-      isActive: true,
-    },
-  ])
+  // The staff working now, from the API.
+  const employees = ref<Employee[]>([])
+  /** Minutes a customer joining now would wait; null until loaded or when nobody is working. */
+  const estimatedWaitForNewCustomer = ref<number | null>(null)
 
   const waitingSlots = ref<WaitingSlot[]>([])
   const lastUpdate = ref(new Date())
@@ -61,27 +60,26 @@ export const useDisplayStore = defineStore('display', () => {
     return employees.value.filter((emp) => emp.isActive)
   })
 
-  // Check if any slots are available based on waiting count
+  // "Ledig" when someone working has nobody in line; null while unknown.
   const hasAvailableSlot = computed(() => {
-    // If we're loading or don't have a count yet, return null
     if (isLoading.value || waitingCount.value === null) return null
-    return waitingCount.value < activeEmployees.value.length
+    return estimatedWaitForNewCustomer.value === 0
   })
+
+  const colorOf = (employeeId: string): string =>
+    employees.value.find((employee) => employee.id === employeeId)?.color ?? OFF_DUTY_COLOR
 
   const updateLastUpdate = () => {
     lastUpdate.value = new Date()
   }
 
-  const generateWaitingSlots = (
-    customers: { firstName: string; estimatedWaitingTime: number }[],
-  ) => {
-    return customers.map((customer, index) => ({
-      id: `slot-${index + 1}`,
+  const generateWaitingSlots = (customers: QueueResponse['customers']): WaitingSlot[] =>
+    customers.map((customer, index) => ({
+      id: `slot-${String(index + 1)}`,
       customerName: customer.firstName,
       estimatedTime: customer.estimatedWaitingTime,
-      assignedTo: employees.value[index % employees.value.length].id,
+      assignedTo: customer.employeeId,
     }))
-  }
 
   const fetchWaitingSlots = async (forceRefresh = false) => {
     // Return cached data if it's still fresh
@@ -95,8 +93,14 @@ export const useDisplayStore = defineStore('display', () => {
 
       const response = await api.get<QueueResponse>('/bookings/upcoming/count')
 
-      // Update the waiting count
       waitingCount.value = response.data.count
+      estimatedWaitForNewCustomer.value = response.data.estimatedWaitForNewCustomer
+      employees.value = response.data.staff.map((member, index) => ({
+        id: member.id,
+        name: member.firstName,
+        color: STAFF_COLORS[index % STAFF_COLORS.length],
+        isActive: true,
+      }))
 
       // Generate slots based on actual customers
       waitingSlots.value = generateWaitingSlots(response.data.customers)
@@ -109,6 +113,7 @@ export const useDisplayStore = defineStore('display', () => {
       // Ensure waitingSlots is always an array even on error
       waitingSlots.value = []
       waitingCount.value = null
+      estimatedWaitForNewCustomer.value = null
     } finally {
       isLoading.value = false
     }
@@ -150,6 +155,8 @@ export const useDisplayStore = defineStore('display', () => {
     lastUpdate,
     activeEmployees,
     hasAvailableSlot,
+    estimatedWaitForNewCustomer,
+    colorOf,
     isLoading,
     error,
     waitingCount,

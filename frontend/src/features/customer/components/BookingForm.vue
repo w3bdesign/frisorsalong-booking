@@ -119,18 +119,8 @@ const { selectedService } = storeToRefs(servicesStore)
 const firstName = ref('')
 const phoneNumber = ref('')
 
-// Calculate wait time based on queue and selected service
-const calculateWaitTime = computed(() => {
-  if (!selectedService.value || !displayStore.waitingSlots.length) return 0
-
-  // Base wait time from current queue
-  const queueWaitTime = displayStore.waitingSlots.reduce((total, slot) => {
-    return total + (slot.estimatedTime ?? 0)
-  }, 0)
-
-  // Add selected service duration
-  return queueWaitTime + selectedService.value.duration
-})
+// The same estimate the front page and the TV show: the wait for someone joining now.
+const calculateWaitTime = computed(() => displayStore.estimatedWaitForNewCustomer ?? 0)
 
 // How walk-ins pay decides what the button does; null until the API has answered.
 const paymentMode = ref<PaymentMode | null>(null)

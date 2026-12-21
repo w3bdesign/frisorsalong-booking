@@ -184,22 +184,24 @@ describe('BookingForm', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/')
   })
 
-  it('adds the queue estimates to the selected service duration', () => {
+  it('shows the same wait as the front page and the TV', () => {
     vi.mocked(useDisplayStore).mockReturnValueOnce({
-      waitingSlots: [
-        { id: 'slot-1', estimatedTime: 15 },
-        { id: 'slot-2' },
-      ],
+      waitingSlots: [],
       waitingCount: null,
+      estimatedWaitForNewCustomer: 25,
       activeEmployees: [{ id: '1', name: 'Employee 1' }],
     } as unknown as ReturnType<typeof useDisplayStore>)
 
     const wrapper = mount(BookingForm)
 
-    // 15 (queue) + 0 (slot without estimate) + 30 (service)
-    expect(wrapper.text()).toContain('45 minutter')
+    expect(wrapper.text()).toContain('25 minutter')
     expect(wrapper.text()).toContain('0 personer venter')
     expect(wrapper.text()).toContain('1 frisører på jobb')
+  })
+
+  it('shows zero minutes while the wait is unknown', () => {
+    const wrapper = mount(BookingForm)
+    expect(wrapper.text()).toContain('0 minutter')
   })
 
   it('omits an empty phone number and ignores submits without a name', async () => {

@@ -71,19 +71,14 @@
           <div v-for="slot in store.waitingSlots" :key="slot.id" class="flex items-center">
             <div
               class="w-8 h-8 rounded-full mr-8 shrink-0 border-2"
-              :class="[
-                slot.assignedTo
-                  ? `${store.employees.find((e) => e.id === slot.assignedTo)?.color} border-white/20`
-                  : 'bg-[#c2ff00] border-[#c2ff00]',
-              ]"
+              :class="[store.colorOf(slot.assignedTo), 'border-white/20']"
             ></div>
             <div
-              class="h-px w-full relative"
-              :class="slot.assignedTo ? 'bg-white/20' : 'bg-[#c2ff00]'"
+              class="h-px w-full relative bg-white/20"
             >
-              <div v-if="slot.customerName" class="absolute -top-4 left-0 bg-[#0a0a0f] pr-6">
+              <div class="absolute -top-4 left-0 bg-[#0a0a0f] pr-6">
                 <span class="text-xl font-medium">{{ slot.customerName }}</span>
-                <span v-if="slot.estimatedTime !== undefined" class="text-gray-400 ml-4 text-lg">
+                <span class="text-gray-400 ml-4 text-lg">
                   {{ slot.estimatedTime }} min
                 </span>
               </div>
@@ -126,7 +121,6 @@
 
           <!-- Metadata -->
           <div class="text-xs text-gray-500 space-y-0.5">
-            <div>Side 1/1</div>
             <div>Sist oppdatert: {{ formatClock(store.lastUpdate) }}</div>
           </div>
         </div>

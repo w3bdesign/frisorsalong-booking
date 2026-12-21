@@ -17,26 +17,37 @@ describe('Display Store', () => {
     vi.restoreAllMocks()
   })
 
-  const queueResponse = (count: number) => ({
+  const STAFF = [
+    { id: 'ola', firstName: 'Ola' },
+    { id: 'kari', firstName: 'Kari' },
+  ]
+  const queueResponse = (count: number, estimatedWaitForNewCustomer: number | null = 0) => ({
     data: {
       count,
       customers: Array.from({ length: count }, (_, i) => ({
-        firstName: `Kunde ${i + 1}`,
+        firstName: `Kunde ${String(i + 1)}`,
         estimatedWaitingTime: (i + 1) * 10,
+        employeeId: STAFF[i % STAFF.length].id,
       })),
+      staff: STAFF,
+      estimatedWaitForNewCustomer,
     },
   })
 
-  it('manages employees', () => {
+  it('shows the staff working now, with a colour each', async () => {
     const store = useDisplayStore()
+    expect(store.employees).toEqual([])
 
-    // Check initial state
-    expect(store.employees).toHaveLength(2)
-    expect(store.activeEmployees).toHaveLength(2)
+    const seven = Array.from({ length: 7 }, (_, i) => ({ id: `e${String(i)}`, firstName: `Ansatt ${String(i)}` }))
+    vi.mocked(api.get).mockResolvedValueOnce({ data: { ...queueResponse(0).data, staff: seven } })
+    await store.fetchWaitingSlots()
 
-    // Test employee deactivation
-    store.employees[0].isActive = false
-    expect(store.activeEmployees).toHaveLength(1)
+    expect(store.activeEmployees.map((employee) => employee.name)).toEqual(seven.map((member) => member.firstName))
+    // The palette repeats after six colours.
+    expect(store.employees[6].color).toBe(store.employees[0].color)
+    expect(store.colorOf('e1')).toBe(store.employees[1].color)
+    // A customer whose employee went off duty is shown in grey.
+    expect(store.colorOf('gone')).toBe('bg-gray-400')
   })
 
   it('manages waiting slots', async () => {
@@ -44,7 +55,9 @@ describe('Display Store', () => {
     vi.mocked(api.get).mockResolvedValue({
       data: {
         count: 1,
-        customers: [{ firstName: 'Test', estimatedWaitingTime: 15 }],
+        customers: [{ firstName: 'Test', estimatedWaitingTime: 15, employeeId: 'ola' }],
+        staff: STAFF,
+        estimatedWaitForNewCustomer: 0,
       },
     })
 
@@ -79,40 +92,21 @@ describe('Display Store', () => {
     expect(store.hasAvailableSlot).toBeNull()
   })
 
-  it('calculates slot availability', async () => {
-    vi.mocked(api.get).mockResolvedValue({
-      data: {
-        count: 3, // More customers than employees
-        customers: [
-          { firstName: 'Test1', estimatedWaitingTime: 10 },
-          { firstName: 'Test2', estimatedWaitingTime: 20 },
-          { firstName: 'Test3', estimatedWaitingTime: 30 },
-        ],
-      },
-    })
-
+  it('is "Ledig" only when someone working has nobody in line', async () => {
     const store = useDisplayStore()
-
-    // Initially null while loading
     expect(store.hasAvailableSlot).toBeNull()
 
-    // After fetching (more customers than employees)
+    vi.mocked(api.get).mockResolvedValueOnce(queueResponse(3, 25))
     await store.fetchWaitingSlots()
     expect(store.hasAvailableSlot).toBe(false)
+    expect(store.estimatedWaitForNewCustomer).toBe(25)
 
-    // Mock fewer customers
-    vi.mocked(api.get).mockResolvedValueOnce({
-      data: {
-        count: 1,
-        customers: [{ firstName: 'Test1', estimatedWaitingTime: 10 }],
-      },
-    })
-
-    // After fetching (fewer customers than employees)
+    vi.mocked(api.get).mockResolvedValueOnce(queueResponse(1, 0))
     await store.fetchWaitingSlots(true)
     expect(store.hasAvailableSlot).toBe(true)
   })
-  it('assigns slots to employees round-robin', async () => {
+
+  it('puts every customer under the employee they wait for', async () => {
     vi.mocked(api.get).mockResolvedValue(queueResponse(3))
     const store = useDisplayStore()
 
@@ -120,9 +114,9 @@ describe('Display Store', () => {
 
     expect(api.get).toHaveBeenCalledWith('/bookings/upcoming/count')
     expect(store.waitingSlots.map((slot) => [slot.id, slot.assignedTo])).toEqual([
-      ['slot-1', '1'],
-      ['slot-2', '2'],
-      ['slot-3', '1'],
+      ['slot-1', 'ola'],
+      ['slot-2', 'kari'],
+      ['slot-3', 'ola'],
     ])
   })
 

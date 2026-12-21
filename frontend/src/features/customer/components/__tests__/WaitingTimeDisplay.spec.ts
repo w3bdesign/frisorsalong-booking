@@ -31,6 +31,7 @@ describe('WaitingTimeDisplay', () => {
         { id: '3', customerName: 'Test3', estimatedTime: 90 },
       ],
       waitingCount: 3,
+      estimatedWaitForNewCustomer: 90,
       lastUpdate: new Date('2024-01-01T12:00:00.000Z'),
       isLoading: false,
       error: null,
@@ -62,7 +63,7 @@ describe('WaitingTimeDisplay', () => {
   it('renders waiting time and queue information correctly', () => {
     const wrapper = mount(WaitingTimeDisplay)
 
-    // Average waiting time should be 90 minutes
+    // The wait for someone joining now, from the shared estimate
     expect(wrapper.text()).toContain('90 min')
     expect(wrapper.text()).toContain('3 venter')
     // Since we're using UTC time directly
@@ -125,10 +126,11 @@ describe('WaitingTimeDisplay', () => {
     // Since we're using UTC time directly
     expect(wrapper.text()).toContain('13:34:56')
   })
-  it('shows zero when the slots have no estimates and the count is unknown', () => {
+  it('shows zero while nothing is known yet', () => {
     vi.mocked(useDisplayStore).mockReturnValue({
-      waitingSlots: [{ id: '1', customerName: 'Test' }],
+      waitingSlots: [],
       waitingCount: null,
+      estimatedWaitForNewCustomer: null,
       lastUpdate: new Date('2024-01-01T12:00:00.000Z'),
       isLoading: false,
       error: null,
@@ -139,25 +141,5 @@ describe('WaitingTimeDisplay', () => {
     const wrapper = mount(WaitingTimeDisplay)
     expect(wrapper.text()).toContain('0 min')
     expect(wrapper.text()).toContain('0 venter')
-  })
-
-  it('averages only the slots that have an estimate, counting zero estimates', () => {
-    vi.mocked(useDisplayStore).mockReturnValue({
-      waitingSlots: [
-        { id: '1', customerName: 'A', estimatedTime: 0 },
-        { id: '2', customerName: 'B', estimatedTime: 30 },
-        { id: '3', customerName: 'C' },
-      ],
-      waitingCount: 3,
-      lastUpdate: new Date('2024-01-01T12:00:00.000Z'),
-      isLoading: false,
-      error: null,
-      startPolling: vi.fn(),
-      cleanup: vi.fn(),
-    } as unknown as ReturnType<typeof useDisplayStore>)
-
-    const wrapper = mount(WaitingTimeDisplay)
-    // (0 + 30) / 2 slots with an estimate
-    expect(wrapper.text()).toContain('15 min')
   })
 })

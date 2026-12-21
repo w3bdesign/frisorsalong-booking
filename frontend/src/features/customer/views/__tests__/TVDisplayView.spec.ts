@@ -17,8 +17,8 @@ const availabilityDot = (wrapper: VueWrapper): Element | null => {
 
 describe('TVDisplayView', () => {
   const mockEmployees = [
-    { id: '1', name: 'Gladys', color: 'bg-sky-400', isActive: true },
-    { id: '2', name: 'Veronika', color: 'bg-fuchsia-400', isActive: true },
+    { id: '1', name: 'Ola', color: 'bg-sky-400', isActive: true },
+    { id: '2', name: 'Kari', color: 'bg-fuchsia-400', isActive: true },
   ]
 
   const mockWaitingSlots = [
@@ -44,6 +44,7 @@ describe('TVDisplayView', () => {
     lastUpdate: new Date('2024-01-01T11:00:00Z'),
     updateLastUpdate: vi.fn(),
     employees: mockEmployees,
+    colorOf: (id: string) => mockEmployees.find((employee) => employee.id === id)?.color ?? 'bg-gray-400',
     startPolling: vi.fn(),
     stopPolling: vi.fn(),
     cleanup: vi.fn(),
@@ -180,35 +181,24 @@ describe('TVDisplayView', () => {
     expect(wrapper.find('.space-y-16').exists()).toBe(false)
   })
 
-  it('renders unassigned, anonymous and unknown-employee slots', () => {
+  it('shows a customer whose employee went off duty in grey', () => {
     vi.mocked(useDisplayStore).mockReturnValue(createMockStore({
       hasAvailableSlot: true,
-      waitingSlots: [
-        { id: 'slot-a', customerName: 'Uten tid', assignedTo: '1' },
-        { id: 'slot-b' },
-        { id: 'slot-c', customerName: 'Ukjent', estimatedTime: 5, assignedTo: '99' },
-      ],
+      waitingSlots: [{ id: 'slot-c', customerName: 'Per', estimatedTime: 5, assignedTo: 'gone' }],
     }))
 
     const wrapper = mount(TVDisplayView)
-    const slots = wrapper.findAll('.space-y-16 > div')
-    expect(slots).toHaveLength(3)
+    const slot = wrapper.find('.space-y-16 > div')
+    expect(slot.find('.w-8.h-8').classes()).toContain('bg-gray-400')
+    expect(slot.text()).toContain('Per')
+    expect(slot.text()).toContain('5 min')
 
-    // Named slot without an estimate shows no "min" label
-    expect(slots[0].text()).toBe('Uten tid')
-
-    // Unassigned slot is highlighted and has no name label
-    expect(slots[1].find('.w-8.h-8').classes()).toContain('bg-[#c2ff00]')
-    expect(slots[1].find('.h-px').classes()).toContain('bg-[#c2ff00]')
-    expect(slots[1].text()).toBe('')
-
-    // Slot assigned to an unknown employee falls back to an undefined colour class
-    expect(slots[2].find('.w-8.h-8').classes()).toContain('border-white/20')
-    expect(slots[2].find('.h-px').classes()).toContain('bg-white/20')
-    expect(slots[2].text()).toContain('5 min')
-
-    // Availability indicator reflects the free slot
+    // Availability indicator reflects that someone is free
     expect(availabilityDot(wrapper)?.classList.contains('bg-[#c2ff00]')).toBe(true)
+  })
+
+  it('has no page counter', () => {
+    expect(mount(TVDisplayView).text()).not.toContain('Side 1/1')
   })
 
   it('shows a red availability indicator when busy', () => {
