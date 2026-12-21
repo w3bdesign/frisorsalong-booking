@@ -18,6 +18,7 @@ const FIELD_LABELS: Readonly<Partial<Record<string, string>>> = {
   close: "Stengetiden",
   closedDates: "Stengte dager",
   dailyBookingLimit: "Den daglige grensen",
+  currentPassword: "Nåværende passord",
   customerId: "Kunde",
   email: "E-postadressen",
   employeeId: "Ansatt",
@@ -25,6 +26,7 @@ const FIELD_LABELS: Readonly<Partial<Record<string, string>>> = {
   isActive: "Aktiv",
   lastJoinMinutesBeforeClose: "Siste innsjekk før stenging",
   lastName: "Etternavn",
+  newPassword: "Det nye passordet",
   notes: "Notater",
   open: "Åpningstiden",
   openingHours: "Åpningstidene",
@@ -69,6 +71,9 @@ const RULES: Readonly<Partial<Record<string, string>>> = {
 const OVERRIDES: Readonly<Partial<Record<string, string>>> = {
   "email.isEmail": "Vennligst oppgi en gyldig e-postadresse",
   "password.minLength": "Passordet må være minst 8 tegn langt",
+  "currentPassword.minLength": "Skriv inn det nåværende passordet",
+  "newPassword.minLength": "Det nye passordet må være minst 8 tegn langt",
+  "newPassword.maxLength": "Det nye passordet kan være høyst 72 tegn langt",
 };
 
 export const INVALID_ID_MESSAGE = "Ugyldig ID";

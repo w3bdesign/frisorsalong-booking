@@ -300,6 +300,46 @@ describe("Frisørsalong API (e2e)", () => {
       expect((response.body as PaymentBody).status).toBe("captured");
     });
 
+    it("lets an employee complete a booking", async () => {
+      const started = await startPayment({ serviceId: service.id, firstName: "Ferdig" }).expect(201);
+      const bookingId = (started.body as PaymentBody).booking.id;
+      const login = await request(server)
+        .post("/api/auth/login")
+        .send({ email: "employee@e2e.test", password: process.env.EMPLOYEE_PASSWORD })
+        .expect(201);
+      const employeeToken = (login.body as { token: string }).token;
+
+      await request(server).put(`/api/bookings/${bookingId}/complete`).expect(401);
+      await request(server)
+        .put(`/api/bookings/${bookingId}/complete`)
+        .set("Authorization", `Bearer ${employeeToken}`)
+        .expect(200);
+      const [{ status }] = await dataSource.query<[{ status: string }]>(
+        `SELECT status FROM bookings WHERE id = $1`,
+        [bookingId],
+      );
+      expect(status).toBe("completed");
+    });
+
+    it("lets staff change their own password", async () => {
+      const change = (body: object, auth = `Bearer ${token}`) =>
+        request(server).patch("/api/auth/password").set("Authorization", auth).send(body);
+      const newPassword = `N2!${randomUUID()}`;
+
+      await change({ currentPassword: ADMIN.password, newPassword }, "").expect(401);
+      const wrong = await change({ currentPassword: "feil-passord", newPassword }).expect(400);
+      expect((wrong.body as { message: string }).message).toBe("Det nåværende passordet er feil");
+      const short = await change({ currentPassword: ADMIN.password, newPassword: "kort" }).expect(400);
+      expect((short.body as { message: string[] }).message).toContain("Det nye passordet må være minst 8 tegn langt");
+
+      await change({ currentPassword: ADMIN.password, newPassword }).expect(204);
+      await request(server).post("/api/auth/login").send(ADMIN).expect(401);
+      await request(server).post("/api/auth/login").send({ email: ADMIN.email, password: newPassword }).expect(201);
+
+      // Put it back for the tests that log in later.
+      await change({ currentPassword: newPassword, newPassword: ADMIN.password }).expect(204);
+    });
+
     it("lists upcoming bookings for staff only", async () => {
       await request(server).get("/api/bookings/upcoming").expect(401);
       await request(server)

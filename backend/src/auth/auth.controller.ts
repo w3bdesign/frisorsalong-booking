@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, UseGuards } from "@nestjs/common";
+import { Controller, Post, Get, Patch, Body, HttpCode, UseGuards } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
@@ -8,7 +8,7 @@ import {
   getSchemaPath,
 } from "@nestjs/swagger";
 import { AuthService } from "./auth.service";
-import { LoginDto, RegisterDto } from "./dto";
+import { ChangePasswordDto, LoginDto, RegisterDto } from "./dto";
 import { AuthResponse, UserResponse } from "./interfaces/auth.interface";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { GetUser } from "./decorators/get-user.decorator";
@@ -111,5 +111,19 @@ export class AuthController {
     // The JwtStrategy already validates the token and fetches user data.
     // The user object attached to the request does not contain the password.
     return user;
+  }
+
+  @Patch("password")
+  @UseGuards(JwtAuthGuard)
+  @Throttle(AUTH_RATE_LIMIT)
+  @HttpCode(204)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Change the signed-in user's own password" })
+  @ApiBody({ type: ChangePasswordDto })
+  @ApiResponse({ status: 204, description: "Password changed" })
+  @ApiResponse({ status: 400, description: "Wrong current password or invalid new password" })
+  @ApiResponse({ status: 401, description: "Not signed in" })
+  async changePassword(@GetUser() user: User, @Body() dto: ChangePasswordDto): Promise<void> {
+    await this.authService.changePassword(user.id, dto);
   }
 }

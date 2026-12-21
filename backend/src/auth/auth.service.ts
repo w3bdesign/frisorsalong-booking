@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   UnauthorizedException,
   ConflictException,
@@ -9,7 +10,7 @@ import {
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcrypt";
 import { UsersService } from "../users/users.service";
-import { LoginDto, RegisterDto } from "./dto";
+import { ChangePasswordDto, LoginDto, RegisterDto } from "./dto";
 import { AuthResponse, JwtPayload } from "./interfaces/auth.interface";
 import { User, UserRole } from "../users/entities/user.entity";
 
@@ -85,6 +86,23 @@ export class AuthService {
       this.logger.error("Login failed", error instanceof Error ? error.stack : String(error));
       throw new InternalServerErrorException("Feil under innlogging");
     }
+  }
+
+  /**
+   * Lets a signed-in user replace their own password. A wrong current
+   * password answers 400, not 401: a 401 would log the staff member out of
+   * the admin panel.
+   */
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+    const user = await this.usersService.findOne(userId);
+    if (!(await bcrypt.compare(dto.currentPassword, user.password))) {
+      throw new BadRequestException("Det nåværende passordet er feil");
+    }
+    if (dto.newPassword === dto.currentPassword) {
+      throw new BadRequestException("Det nye passordet må være forskjellig fra det gamle");
+    }
+    // update() skips the entity's hashing hook, so hash here.
+    await this.usersService.update(userId, { password: await bcrypt.hash(dto.newPassword, 10) });
   }
 
   private generateToken(user: User): string {
