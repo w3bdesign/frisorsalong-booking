@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { ref } from 'vue'
+import { AxiosError } from 'axios'
 import BookingForm from '../BookingForm.vue'
 import { useServicesStore } from '../../stores/services'
 import { useBookingStore } from '../../stores/booking'
 import { useDisplayStore } from '../../stores/display'
+import { useQueueStore } from '../../stores/queue'
+import { getPaymentMode } from '@/lib/app-config'
 
 // Mock vue-router
 const mockRouter = {
@@ -14,6 +17,10 @@ const mockRouter = {
 vi.mock('vue-router', () => ({
   useRouter: () => mockRouter,
 }))
+
+vi.mock('@/lib/app-config', () => ({ getPaymentMode: vi.fn() }))
+
+vi.mock('../../stores/queue', () => ({ useQueueStore: vi.fn() }))
 
 // Mock the stores
 vi.mock('../../stores/services', () => ({
@@ -31,6 +38,12 @@ vi.mock('../../stores/display', () => ({
     activeEmployees: [{ id: '1', name: 'Employee 1' }],
   })),
 }))
+
+const queueStore = {
+  isJoining: false,
+  error: null as string | null,
+  joinQueue: vi.fn(),
+}
 
 describe('BookingForm', () => {
   const mockService = {
@@ -55,6 +68,13 @@ describe('BookingForm', () => {
     vi.mocked(useBookingStore).mockReturnValue({
       setPendingBooking: vi.fn(),
     } as unknown as ReturnType<typeof useBookingStore>)
+
+    // Online payment unless a test says otherwise, as before the queue existed.
+    vi.mocked(getPaymentMode).mockResolvedValue('online')
+    vi.mocked(useQueueStore).mockReturnValue(queueStore as unknown as ReturnType<typeof useQueueStore>)
+    queueStore.isJoining = false
+    queueStore.error = null
+    queueStore.joinQueue.mockReset()
   })
 
   it('shows message when no service is selected', () => {
@@ -94,6 +114,7 @@ describe('BookingForm', () => {
 
     // Submit form
     await wrapper.find('form').trigger('submit')
+    await flushPromises()
 
     expect(mockSetPendingBooking).toHaveBeenCalledWith({
       serviceId: mockService.id,
@@ -124,6 +145,7 @@ describe('BookingForm', () => {
     const input = wrapper.find('input[type="tel"]')
     await input.setValue('invalid')
     await wrapper.find('form').trigger('submit')
+    await flushPromises()
 
     expect(mockSetPendingBooking).toHaveBeenCalledWith({
       serviceId: mockService.id,
@@ -135,6 +157,7 @@ describe('BookingForm', () => {
     // Test valid phone number
     await input.setValue('+4712345678')
     await wrapper.find('form').trigger('submit')
+    await flushPromises()
 
     expect(mockSetPendingBooking).toHaveBeenCalledWith({
       serviceId: mockService.id,
@@ -183,15 +206,97 @@ describe('BookingForm', () => {
     const wrapper = mount(BookingForm)
 
     await wrapper.find('form').trigger('submit')
+    await flushPromises()
     expect(mockSetPendingBooking).not.toHaveBeenCalled()
     expect(mockRouter.push).not.toHaveBeenCalled()
 
     await wrapper.find('input[type="text"]').setValue('Kari')
     await wrapper.find('form').trigger('submit')
+    await flushPromises()
     expect(mockSetPendingBooking).toHaveBeenCalledWith({
       serviceId: mockService.id,
       firstName: 'Kari',
       phoneNumber: undefined,
     })
+  })
+
+  describe('when customers pay in the salon', () => {
+    beforeEach(() => {
+      vi.mocked(getPaymentMode).mockResolvedValue('in_salon')
+    })
+
+    it('offers to join the queue and says payment happens at the counter', async () => {
+      const wrapper = mount(BookingForm)
+      await flushPromises()
+
+      expect(wrapper.find('button[type="submit"]').text()).toBe('Still meg i køen')
+      expect(wrapper.text()).toContain('Du betaler i salongen når det er din tur.')
+    })
+
+    it('joins the queue and shows the ticket', async () => {
+      const mockSetPendingBooking = vi.fn()
+      vi.mocked(useBookingStore).mockReturnValue({
+        setPendingBooking: mockSetPendingBooking,
+      } as unknown as ReturnType<typeof useBookingStore>)
+      queueStore.joinQueue.mockResolvedValue({ id: 'booking-7' })
+      const wrapper = mount(BookingForm)
+
+      await wrapper.find('input[type="text"]').setValue('Kari')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(queueStore.joinQueue).toHaveBeenCalledWith({
+        serviceId: mockService.id,
+        firstName: 'Kari',
+        phoneNumber: undefined,
+      })
+      expect(mockRouter.push).toHaveBeenCalledWith({ name: 'queue-ticket', params: { id: 'booking-7' } })
+      expect(mockSetPendingBooking).not.toHaveBeenCalled()
+    })
+
+    it('shows why joining failed and stays on the form', async () => {
+      queueStore.joinQueue.mockImplementation(() => {
+        queueStore.error = 'Dagens grense for bestillinger er nådd'
+        return Promise.resolve(null)
+      })
+      const wrapper = mount(BookingForm)
+
+      await wrapper.find('input[type="text"]').setValue('Kari')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(wrapper.find('[role="alert"]').text()).toBe('Dagens grense for bestillinger er nådd')
+      expect(mockRouter.push).not.toHaveBeenCalled()
+    })
+
+    it('disables the button while joining', async () => {
+      queueStore.isJoining = true
+      const wrapper = mount(BookingForm)
+      await wrapper.find('input[type="text"]').setValue('Kari')
+
+      const button = wrapper.find('button[type="submit"]')
+      expect(button.text()).toBe('Setter deg i køen...')
+      expect(button.attributes('disabled')).toBeDefined()
+    })
+  })
+
+  it('uses a neutral label until the payment mode is known, and retries it on submit', async () => {
+    vi.mocked(getPaymentMode).mockRejectedValueOnce(new AxiosError('Network Error')).mockRejectedValueOnce(new AxiosError('Network Error'))
+    const wrapper = mount(BookingForm)
+    await flushPromises()
+    expect(wrapper.find('button[type="submit"]').text()).toBe('Fortsett')
+
+    await wrapper.find('input[type="text"]').setValue('Kari')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').text()).toBe('Fikk ikke kontakt med salongen. Prøv igjen.')
+    expect(mockRouter.push).not.toHaveBeenCalled()
+  })
+
+  it('labels the button for online payment', async () => {
+    const wrapper = mount(BookingForm)
+    await flushPromises()
+    expect(wrapper.find('button[type="submit"]').text()).toBe('Fortsett til betaling')
   })
 })

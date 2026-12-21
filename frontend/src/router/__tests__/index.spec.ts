@@ -9,6 +9,7 @@ import AdminLayout from '@/layouts/AdminLayout.vue'
 import BookingForm from '@/features/customer/components/BookingForm.vue'
 import PaymentForm from '@/features/customer/components/PaymentForm.vue'
 import PaymentReturnView from '@/features/customer/views/PaymentReturnView.vue'
+import QueueTicketView from '@/features/customer/views/QueueTicketView.vue'
 import TVDisplayView from '@/features/customer/views/TVDisplayView.vue'
 import LoginView from '@/features/admin/views/LoginView.vue'
 import DashboardView from '@/features/admin/views/DashboardView.vue'
@@ -53,6 +54,7 @@ describe('router', () => {
     ['booking', BookingForm],
     ['payment', PaymentForm],
     ['payment-return', PaymentReturnView],
+    ['queue-ticket', QueueTicketView],
     ['tv-display', TVDisplayView],
     ['admin-login', LoginView],
     ['admin-dashboard', DashboardView],

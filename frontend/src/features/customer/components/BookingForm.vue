@@ -74,26 +74,35 @@
         </div>
       </div>
 
+      <p v-if="paymentMode === 'in_salon'" class="text-center text-gray-600">
+        Du betaler i salongen når det er din tur.
+      </p>
+      <p v-if="submitError" role="alert" class="text-center text-red-700">{{ submitError }}</p>
+
       <!-- Submit Button -->
-      <button type="submit" :disabled="!firstName" class="btn-primary w-full text-lg">
-        Fortsett til betaling
+      <button type="submit" :disabled="!firstName || queueStore.isJoining" class="btn-primary w-full text-lg">
+        {{ submitLabel }}
       </button>
     </form>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import { useServicesStore } from '../stores/services'
 import { useBookingStore } from '../stores/booking'
 import { useDisplayStore } from '../stores/display'
+import { useQueueStore } from '../stores/queue'
+import { getPaymentMode, type PaymentMode } from '@/lib/app-config'
+import { extractErrorMessage } from '@/lib/errors'
 
 const router = useRouter()
 const servicesStore = useServicesStore()
 const bookingStore = useBookingStore()
 const displayStore = useDisplayStore()
+const queueStore = useQueueStore()
 
 const { selectedService } = storeToRefs(servicesStore)
 
@@ -114,17 +123,59 @@ const calculateWaitTime = computed(() => {
   return queueWaitTime + selectedService.value.duration
 })
 
-const handleSubmit = () => {
-  if (!selectedService.value || !firstName.value) return
+// How walk-ins pay decides what the button does; null until the API has answered.
+const paymentMode = ref<PaymentMode | null>(null)
+const submitError = ref<string | null>(null)
 
-  // Set pending booking and navigate to payment
-  bookingStore.setPendingBooking({
+const submitLabel = computed(() => {
+  if (queueStore.isJoining) return 'Setter deg i køen...'
+  if (paymentMode.value === 'in_salon') return 'Still meg i køen'
+  if (paymentMode.value === 'online') return 'Fortsett til betaling'
+  return 'Fortsett'
+})
+
+onMounted(() => {
+  // A failure here is retried on submit.
+  getPaymentMode().then(
+    (mode) => {
+      paymentMode.value = mode
+    },
+    () => undefined,
+  )
+})
+
+const handleSubmit = async () => {
+  if (!selectedService.value || !firstName.value) return
+  submitError.value = null
+
+  const details = {
     serviceId: selectedService.value.id,
     firstName: firstName.value,
     phoneNumber: phoneNumber.value || undefined,
-  })
+  }
 
-  // Navigate to payment page
-  void router.push({ name: 'payment' })
+  let mode: PaymentMode
+  try {
+    mode = await getPaymentMode()
+  } catch (err) {
+    submitError.value = extractErrorMessage(err, 'Fikk ikke kontakt med salongen. Prøv igjen.')
+    return
+  }
+  paymentMode.value = mode
+
+  if (mode === 'online') {
+    // Pay online first; the payment page creates the booking.
+    bookingStore.setPendingBooking(details)
+    void router.push({ name: 'payment' })
+    return
+  }
+
+  // Pay at the counter: join the queue now and show the customer's place.
+  const ticket = await queueStore.joinQueue(details)
+  if (ticket) {
+    void router.push({ name: 'queue-ticket', params: { id: ticket.id } })
+  } else {
+    submitError.value = queueStore.error
+  }
 }
 </script>

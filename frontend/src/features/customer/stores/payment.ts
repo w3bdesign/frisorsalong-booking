@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { isAxiosError } from 'axios'
 import api from '@/lib/api'
 import { SHOP_CODE } from '@/lib/env'
 import { extractErrorMessage } from '@/lib/errors'
+import { createAttemptKeys } from '@/lib/idempotency'
 
 export type PaymentStatus =
   | 'pending'
@@ -37,19 +37,6 @@ export interface StartPaymentParams {
 
 const IN_FLIGHT: ReadonlySet<PaymentStatus> = new Set<PaymentStatus>(['pending', 'authorized'])
 
-/**
- * A new Idempotency-Key. Uses getRandomValues because randomUUID is missing on
- * plain-http pages (e.g. a salon tablet opening the app by LAN address).
- */
-export function newIdempotencyKey(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
-
-/** A request worth retrying with the same key: no answer, or a server error. */
-const isRetryable = (err: unknown): boolean =>
-  isAxiosError(err) && (!err.response || err.response.status >= 500)
-
 /** Redirects the browser; a separate function so tests can replace it. */
 export const navigation = {
   assign: (url: string): void => { window.location.assign(url); },
@@ -59,9 +46,9 @@ export const usePaymentStore = defineStore('payment', () => {
   const payment = ref<PaymentResponse | null>(null)
   const isProcessing = ref(false)
   const error = ref<string | null>(null)
-  // The key for the current attempt. A retry of the same details after a
-  // timeout or server error reuses it, so the server cannot charge twice.
-  let attempt: { key: string; details: string } | null = null
+  // A retry of the same details after a timeout or server error reuses the key,
+  // so the server cannot charge twice.
+  let attemptKeys = createAttemptKeys()
 
   const isPaid = computed(() => payment.value?.status === 'captured')
   const isFailed = computed(
@@ -79,19 +66,17 @@ export const usePaymentStore = defineStore('payment', () => {
   const startPayment = async (params: StartPaymentParams): Promise<void> => {
     isProcessing.value = true
     error.value = null
-    const details = JSON.stringify(params)
-    if (attempt?.details !== details) attempt = { key: newIdempotencyKey(), details }
     try {
       const response = await api.post<PaymentResponse>('/payments', params, {
-        headers: { 'X-Shop-Code': SHOP_CODE, 'Idempotency-Key': attempt.key },
+        headers: { 'X-Shop-Code': SHOP_CODE, 'Idempotency-Key': attemptKeys.keyFor(params) },
       })
-      attempt = null
+      attemptKeys.settle()
       payment.value = response.data
       if (response.data.redirectUrl) {
         navigation.assign(response.data.redirectUrl)
       }
     } catch (err) {
-      if (!isRetryable(err)) attempt = null
+      attemptKeys.settle(err)
       error.value = extractErrorMessage(err, 'Kunne ikke starte betalingen. Prøv igjen.')
     } finally {
       isProcessing.value = false
@@ -123,7 +108,7 @@ export const usePaymentStore = defineStore('payment', () => {
   }
 
   const reset = (): void => {
-    attempt = null
+    attemptKeys = createAttemptKeys()
     payment.value = null
     error.value = null
     isProcessing.value = false
