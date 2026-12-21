@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Pull requests run CI once through pull_request; push only covers main (Codecov's base).
   push:
+    branches: [main]
     paths:
       - "backend/**"
       - "frontend/**"
@@ -10,6 +12,7 @@ on:
     paths:
       - "backend/**"
       - "frontend/**"
+      - ".github/workflows/codecov.yml"
 
 jobs:
   backend:
@@ -20,8 +23,8 @@ jobs:
         image: postgres:18
         env:
           POSTGRES_USER: frisor
-          # Throwaway database for this run only; the password is unique per run.
-          POSTGRES_PASSWORD: ci-${{ github.run_id }}
+          # Throwaway database that only this job can reach, so it needs no credentials.
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: frisor_e2e
         ports:
           - 5432:5432
@@ -65,7 +68,7 @@ jobs:
       - name: End-to-end tests (real PostgreSQL)
         run: pnpm test:e2e
         env:
-          E2E_DATABASE_URL: postgresql://frisor:ci-${{ github.run_id }}@localhost:5432/frisor_e2e
+          E2E_DATABASE_URL: postgresql://frisor@localhost:5432/frisor_e2e
 
       - name: Build
         run: pnpm build
