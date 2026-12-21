@@ -12,7 +12,7 @@ import {
  * "<field> <rule>", for example "Fornavn må fylles ut".
  */
 
-const FIELD_LABELS: Readonly<Record<string, string>> = {
+const FIELD_LABELS: Readonly<Partial<Record<string, string>>> = {
   availability: "Tilgjengelighet",
   cancellationReason: "Årsak til avbestilling",
   customerId: "Kunde",
@@ -30,7 +30,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   status: "Status",
 };
 
-const RULES: Readonly<Record<string, string>> = {
+const RULES: Readonly<Partial<Record<string, string>>> = {
   isArray: "må være en liste",
   isBoolean: "må være sann eller usann",
   isDateString: "må være en gyldig dato",
@@ -47,7 +47,7 @@ const RULES: Readonly<Record<string, string>> = {
 };
 
 /** Field-specific wording where the generic rule is too vague. */
-const OVERRIDES: Readonly<Record<string, string>> = {
+const OVERRIDES: Readonly<Partial<Record<string, string>>> = {
   "email.isEmail": "Vennligst oppgi en gyldig e-postadresse",
   "password.minLength": "Passordet må være minst 8 tegn langt",
 };
