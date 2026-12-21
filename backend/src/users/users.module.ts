@@ -2,10 +2,11 @@ import { Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { User } from "./entities/user.entity";
 import { UsersService } from "./users.service";
+import { WalkInRetentionService } from "./walk-in-retention.service";
 
 @Module({
   imports: [TypeOrmModule.forFeature([User])],
-  providers: [UsersService],
+  providers: [UsersService, WalkInRetentionService],
   controllers: [],
   exports: [TypeOrmModule, UsersService],
 })

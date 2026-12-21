@@ -13,6 +13,7 @@ import { ShopsModule } from "./shops/shops.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { APP_FILTER, APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { ScheduleModule } from "@nestjs/schedule";
 import { HealthModule } from "./health/health.module";
 import { GLOBAL_RATE_LIMIT, RATE_LIMIT_MESSAGE } from "./config/rate-limits";
 import { join } from "node:path";
@@ -26,6 +27,7 @@ import { UnexpectedErrorFilter } from "./config/unexpected-error.filter";
       isGlobal: true,
       validate: validateEnv,
     }),
+    ScheduleModule.forRoot(),
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({

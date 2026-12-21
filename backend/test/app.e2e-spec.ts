@@ -4,6 +4,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import request from "supertest";
 import { DataSource } from "typeorm";
+import { WalkInRetentionService } from "../src/users/walk-in-retention.service";
 import { createValidationPipe } from "../src/config/validation";
 import { osloDateString } from "../src/config/time";
 
@@ -550,6 +551,41 @@ describe("Frisørsalong API (e2e)", () => {
       }
       expect(limited).toBeDefined();
       expect((limited?.body as { message: string }).message).toContain("For mange");
+    });
+  });
+
+  describe("walk-in retention", () => {
+    it("anonymises old walk-ins and keeps their bookings", async () => {
+      const started = await startPayment({
+        serviceId: service.id,
+        firstName: "Gammel",
+        phoneNumber: "+47 400 00 001",
+      }).expect(201);
+      const bookingId = (started.body as PaymentBody).booking.id;
+      const [{ customerId }] = await dataSource.query<[{ customerId: string }]>(
+        `SELECT customer_id AS "customerId" FROM bookings WHERE id = $1`,
+        [bookingId],
+      );
+      await dataSource.query(`UPDATE users SET "createdAt" = now() - interval '31 days' WHERE id = $1`, [customerId]);
+
+      const anonymised = await app.get(WalkInRetentionService).anonymiseOldWalkIns();
+
+      expect(anonymised).toBe(1);
+      const [customer] = await dataSource.query<[{ firstName: string; phoneNumber: string | null; email: string }]>(
+        `SELECT "firstName", "phoneNumber", email FROM users WHERE id = $1`,
+        [customerId],
+      );
+      expect(customer).toEqual({ firstName: "Anonym", phoneNumber: null, email: `anonym_${customerId}@temp.com` });
+      const [{ count }] = await dataSource.query<[{ count: string }]>(
+        `SELECT count(*) FROM bookings WHERE id = $1`,
+        [bookingId],
+      );
+      expect(count).toBe("1");
+      // Recent walk-ins and staff are untouched.
+      const [{ named }] = await dataSource.query<[{ named: string }]>(
+        `SELECT count(*) AS named FROM users WHERE "firstName" <> 'Anonym'`,
+      );
+      expect(Number(named)).toBeGreaterThan(1);
     });
   });
 

@@ -32,4 +32,11 @@ describe("validateEnv", () => {
     expect(() => validateEnv({ ...valid, NODE_ENV: "production" })).toThrow("PUBLIC_APP_URL");
     expect(validateEnv({ ...valid, NODE_ENV: "production", PUBLIC_APP_URL: "https://salong.no" })).toBeDefined();
   });
+
+  it("accepts only a whole number of retention days", () => {
+    expect(validateEnv({ ...valid, WALKIN_RETENTION_DAYS: "60" })).toBeDefined();
+    for (const days of ["0", "-5", "2.5", "tretti"]) {
+      expect(() => validateEnv({ ...valid, WALKIN_RETENTION_DAYS: days })).toThrow("WALKIN_RETENTION_DAYS");
+    }
+  });
 });

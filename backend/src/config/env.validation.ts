@@ -20,6 +20,10 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   if (mode && !(PAYMENT_MODES as readonly string[]).includes(mode)) {
     errors.push(`PAYMENT_MODE must be one of ${PAYMENT_MODES.join(", ")}`);
   }
+  const retention = text("WALKIN_RETENTION_DAYS");
+  if (retention && !/^[1-9]\d*$/.test(retention)) {
+    errors.push("WALKIN_RETENTION_DAYS must be a whole number of days (at least 1)");
+  }
   if (config.NODE_ENV === "production" && !/^https:\/\/\S+$/.test(text("PUBLIC_APP_URL") ?? "")) {
     errors.push("PUBLIC_APP_URL must be the salon's https address in production");
   }
