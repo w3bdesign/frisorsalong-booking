@@ -23,6 +23,27 @@ This file provides guidance to agents when working with code in this repository.
 - Full stack: `cp .env.example .env` and fill in the secrets (compose has no defaults for them), then `docker compose up --build` (app on http://localhost:8080, API on :3000) and `docker compose run --rm backend pnpm seed`.
 - No credentials in code: Docker reads them from `.env`, CI's throwaway Postgres uses trust auth (no password), and the e2e tests generate their own. SonarCloud fails the quality gate on hard-coded passwords.
 
+## Verify Before Pushing
+CI, SonarCloud and Codacy only report after a push, so catch failures locally first. Run all of this, fix what fails, and only then call a change ready.
+1. **CI, exactly as `.github/workflows/codecov.yml` runs it.** Backend (from `backend/`, needs Postgres): `pnpm install --frozen-lockfile && pnpm lint:strict && pnpm test && pnpm build`, then `E2E_DATABASE_URL=postgresql://frisor:<password>@localhost:5432/frisor_e2e DATABASE_SSL=false pnpm test:e2e`. Run e2e three times after touching anything concurrent: intermittent e2e failures here have been real races. Frontend (from `frontend/`): `pnpm install --frozen-lockfile && pnpm type-check && pnpm lint:check && pnpm test:coverage && pnpm build-only`.
+2. **UI changes:** check the page with `agent-browser` at 375, 768, 1024 and 1440 px: `agent-browser a11y` must report 0 violations, and the page must not scroll horizontally.
+3. **SonarCloud** uses Automatic Analysis (no scanner step in CI, no `sonar-project.properties`), so it cannot run offline. Write markup it accepts:
+   - Native elements instead of ARIA roles: `<dialog open aria-modal="true">` (add `relative` when the panel is centred by a flex parent), `<output>` for `role="status"`, and `<section aria-label>` for `role="region"`.
+   - No `tabindex` on non-interactive elements. Avoid scroll containers that need one: use cards below `lg` and a table that fits from `lg` up (see `OrdersView`).
+   - No `role` on `<canvas>`: wrap it in `<figure>` with an `sr-only` `<figcaption>`.
+   - No keys that look like credentials (`PASSWORD`, `TOKEN`) with literal values in workflows or code.
+   - To scan before upload, the owner must create a token (sonarcloud.io → My Account → Security) and switch the project off Automatic Analysis (Administration → Analysis Method), because SonarCloud refuses scanner runs while it is on. That also means CI then needs its own scanner step, so ask the owner before suggesting it.
+4. **Codacy:** its ESLint runs without type information. The false-positive ESLint8 patterns (`no-unused-vars`, `xss_no-mixed-html`, `security_detect-object-injection` and six type-aware `@typescript-eslint` rules) are disabled in the Codacy repository settings; don't "fix" code for those. To run Codacy's tools locally with the repository's settings, the owner provides a token: preferably a repository token (repository → Settings → Integrations → Project API), which only covers this repository, or an account API token (Account → Access management):
+   - `bash <(curl -Ls https://raw.githubusercontent.com/codacy/codacy-cli-v2/main/codacy-cli.sh)` to install the CLI.
+   - `codacy-cli init --project-token "$CODACY_PROJECT_TOKEN" --provider gh --organization w3bdesign --repository frisorsalong-booking` (or `--api-token "$CODACY_API_TOKEN"`) to fetch the repository's tool settings, then `codacy-cli install` and `codacy-cli analyze` (`--tool eslint` or a path narrows it).
+   - Keep the token and the generated `.codacy/` folder out of commits.
+5. **After the push**, read results without tokens (the repository is public):
+   - GitHub check runs: `https://api.github.com/repos/w3bdesign/frisorsalong-booking/commits/<sha>/check-runs`.
+   - Sonar issues: `https://sonarcloud.io/api/issues/search?componentKeys=w3bdesign_frisorsalong-booking&pullRequest=<n>&resolved=false`.
+   - Codacy's result appears as a check run. Its public API sometimes answers 404, so don't rely on it.
+   - CI job logs need a GitHub login. Without one, reproduce the failing job locally with step 1.
+6. **Push access:** with the GitHub CLI installed and the owner logged in once (`gh auth login`), an agent may commit and push to the PR branch (`dev`) when asked, but never to `main` and never merge. Don't commit `codacy.txt`, `PULL_REQUEST.md` or `.codacy/`.
+
 ## Non-Standard Patterns
 - JWT strategy includes extensive console.log debugging (`backend/src/auth/strategies/jwt.strategy.ts`) - intentional for production troubleshooting.
 - Public payment requests send the `x-shop-code` header (validated by `ShopCodeGuard`; the code comes from the seeds via `SHOP_CODE`, not a migration). The guard counts every request against the shop's daily booking limit, so do not put it on endpoints that are polled.
