@@ -105,7 +105,7 @@ describe('JwtStrategy', () => {
 
       await expect(strategy.validate(mockRequest, mockPayload))
         .rejects
-        .toThrow(new UnauthorizedException('User not found'));
+        .toThrow(new UnauthorizedException('Fant ikke brukeren'));
 
       expect(mockUsersRepository.findOne).toHaveBeenCalledWith({
         where: { id: mockPayload.sub },
@@ -118,7 +118,7 @@ describe('JwtStrategy', () => {
 
       await expect(strategy.validate(mockRequest, invalidPayload))
         .rejects
-        .toThrow(new UnauthorizedException('Invalid token payload'));
+        .toThrow(new UnauthorizedException('Ugyldig innhold i token'));
 
       expect(mockUsersRepository.findOne).not.toHaveBeenCalled();
     });
@@ -128,7 +128,7 @@ describe('JwtStrategy', () => {
 
       await expect(strategy.validate(mockRequest, incompletePayload as JwtPayload))
         .rejects
-        .toThrow(new UnauthorizedException('Invalid token payload'));
+        .toThrow(new UnauthorizedException('Ugyldig innhold i token'));
 
       expect(mockUsersRepository.findOne).not.toHaveBeenCalled();
     });
@@ -159,7 +159,7 @@ describe('JwtStrategy', () => {
 
       await expect(strategy.validate(mockRequest, mockPayload))
         .rejects
-        .toThrow(new UnauthorizedException('Invalid user data'));
+        .toThrow(new UnauthorizedException('Ugyldige brukerdata'));
 
       consoleErrorSpy.mockRestore();
     });
@@ -170,7 +170,7 @@ describe('JwtStrategy', () => {
 
       await expect(strategy.validate(mockRequest, mockPayload))
         .rejects
-        .toThrow(new UnauthorizedException('Token validation failed'));
+        .toThrow(new UnauthorizedException('Validering av token feilet'));
 
       consoleErrorSpy.mockRestore();
     });

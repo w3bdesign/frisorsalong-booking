@@ -6,7 +6,6 @@ import {
   Headers,
   HttpCode,
   Param,
-  ParseUUIDPipe,
   Post,
   RawBodyRequest,
   Req,
@@ -22,6 +21,7 @@ import {
 import { Request } from "express";
 import { SkipThrottle, Throttle } from "@nestjs/throttler";
 import { PAYMENT_START_RATE_LIMIT } from "../config/rate-limits";
+import { parseUuid } from "../config/validation";
 import { ShopCodeGuard } from "../shops/guards/shop-code.guard";
 import { ShopCode } from "../shops/entities/shop-code.entity";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
@@ -63,11 +63,11 @@ export class PaymentsController {
     @Headers("idempotency-key") idempotencyKey?: string,
   ): Promise<PaymentResponseDto> {
     if (!request.shop) {
-      throw new BadRequestException("Shop information is required");
+      throw new BadRequestException("Salonginformasjon mangler");
     }
     if (idempotencyKey !== undefined && !IDEMPOTENCY_KEY_PATTERN.test(idempotencyKey)) {
       throw new BadRequestException(
-        "Idempotency-Key must be 1-255 printable ASCII characters",
+        "Idempotency-Key må være 1–255 synlige ASCII-tegn",
       );
     }
     return this.paymentsService.startWalkInPayment(dto, request.shop, idempotencyKey);
@@ -80,7 +80,7 @@ export class PaymentsController {
   @ApiOperation({ summary: "Latest payment for a booking (staff only)" })
   @ApiOkResponse({ type: PaymentResponseDto })
   async findForBooking(
-    @Param("bookingId", ParseUUIDPipe) bookingId: string,
+    @Param("bookingId", parseUuid()) bookingId: string,
   ): Promise<PaymentResponseDto | null> {
     return this.paymentsService.findLatestForBooking(bookingId);
   }
@@ -93,7 +93,7 @@ export class PaymentsController {
   @ApiOperation({ summary: "Payment status (refreshed from the provider if still in flight)" })
   @ApiOkResponse({ type: PaymentResponseDto })
   async getStatus(
-    @Param("id", ParseUUIDPipe) id: string,
+    @Param("id", parseUuid()) id: string,
   ): Promise<PaymentResponseDto> {
     return this.paymentsService.getStatus(id);
   }
@@ -109,7 +109,7 @@ export class PaymentsController {
     @Req() request: RawBodyRequest<Request>,
   ): Promise<{ received: true }> {
     if (!request.rawBody) {
-      throw new BadRequestException("Missing request body");
+      throw new BadRequestException("Forespørselen mangler innhold");
     }
     await this.paymentsService.handleWebhook(provider, headers, request.rawBody);
     return { received: true };

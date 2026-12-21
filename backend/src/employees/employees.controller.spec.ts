@@ -229,12 +229,12 @@ describe("EmployeesController", () => {
       });
 
       mockEmployeesService.findByUserId.mockRejectedValue(
-        new NotFoundException("Employee with user ID employee-id not found"),
+        new NotFoundException("Fant ingen ansatt med bruker-ID employee-id"),
       );
 
       await expect(
         controller.findOne("employee-1", employeeUser),
-      ).rejects.toThrow("Employee with user ID employee-id not found");
+      ).rejects.toThrow("Fant ingen ansatt med bruker-ID employee-id");
 
       expect(service.findByUserId).toHaveBeenCalledWith(employeeUser.id);
       expect(service.findOne).not.toHaveBeenCalled();

@@ -503,7 +503,7 @@ describe("PaymentsService", () => {
 
       await expect(
         service.handleWebhook("fake", {}, Buffer.from("{}")),
-      ).rejects.toThrow("Unknown payment");
+      ).rejects.toThrow("Ukjent betaling");
     });
 
     it("looks the payment up by provider and reference", async () => {
@@ -557,7 +557,7 @@ describe("PaymentsService", () => {
       paymentRepository.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(makePayment());
 
       await expect(service.handleWebhook("fake", {}, Buffer.from("{}"))).rejects.toThrow(
-        "Unknown payment",
+        "Ukjent betaling",
       );
     });
 
@@ -570,7 +570,7 @@ describe("PaymentsService", () => {
       paymentRepository.findOne.mockResolvedValue(null);
 
       await expect(service.handleWebhook("fake", {}, Buffer.from("{}"))).rejects.toThrow(
-        "Unknown payment",
+        "Ukjent betaling",
       );
       expect(paymentRepository.findOne).toHaveBeenCalledTimes(1);
     });

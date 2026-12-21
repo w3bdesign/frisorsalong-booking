@@ -8,10 +8,9 @@ import {
   UseGuards,
   BadRequestException,
   Req,
-  ParseUUIDPipe,
-  ValidationPipe,
 } from "@nestjs/common";
 import { BookingsService } from "./bookings.service";
+import { parseUuid } from "../config/validation";
 import { OrdersService } from "../orders/orders.service";
 import { CreateBookingDto } from "./dto/create-booking.dto";
 import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
@@ -49,11 +48,11 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard, ShopCodeGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async createWalkIn(
-    @Body(new ValidationPipe({ transform: true })) createWalkInBookingDto: CreateWalkInBookingDto,
+    @Body() createWalkInBookingDto: CreateWalkInBookingDto,
     @Req() request: RequestWithShop
   ): Promise<BookingResponseDto> {
     if (!request.shop) {
-      throw new BadRequestException('Shop information is required for walk-in bookings');
+      throw new BadRequestException('Salonginformasjon mangler for drop-in-bestillinger');
     }
 
     const booking = await this.bookingsService.createWalkIn(
@@ -67,7 +66,7 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async create(
-    @Body(new ValidationPipe({ transform: true })) createBookingDto: CreateBookingDto
+    @Body() createBookingDto: CreateBookingDto
   ): Promise<BookingResponseDto> {
     const booking = await this.bookingsService.create(createBookingDto);
     return BookingResponseDto.fromEntity(booking);
@@ -85,7 +84,7 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async findByCustomer(
-    @Param("customerId", new ParseUUIDPipe()) customerId: string
+    @Param("customerId", parseUuid()) customerId: string
   ): Promise<BookingResponseDto[]> {
     const bookings = await this.bookingsService.findByCustomer(customerId);
     return BookingResponseDto.fromEntities(bookings);
@@ -95,7 +94,7 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async findByEmployee(
-    @Param("employeeId", new ParseUUIDPipe()) employeeId: string
+    @Param("employeeId", parseUuid()) employeeId: string
   ): Promise<BookingResponseDto[]> {
     const bookings = await this.bookingsService.findByEmployee(employeeId);
     return BookingResponseDto.fromEntities(bookings);
@@ -105,7 +104,7 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async findOne(
-    @Param("id", new ParseUUIDPipe()) id: string
+    @Param("id", parseUuid()) id: string
   ): Promise<BookingResponseDto> {
     const booking = await this.bookingsService.findOne(id);
     return BookingResponseDto.fromEntity(booking);
@@ -115,8 +114,8 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async update(
-    @Param("id", new ParseUUIDPipe()) id: string,
-    @Body(new ValidationPipe({ transform: true })) updateBookingDto: UpdateBookingDto
+    @Param("id", parseUuid()) id: string,
+    @Body() updateBookingDto: UpdateBookingDto
   ): Promise<BookingResponseDto> {
     const booking = await this.bookingsService.update(id, updateBookingDto);
     return BookingResponseDto.fromEntity(booking);
@@ -126,7 +125,7 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async cancel(
-    @Param("id", new ParseUUIDPipe()) id: string
+    @Param("id", parseUuid()) id: string
   ): Promise<BookingResponseDto> {
     const reason = "Cancelled by administrator";
     const booking = await this.bookingsService.cancel(id, reason);
@@ -137,7 +136,7 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMIN)
   async complete(
-    @Param("id", new ParseUUIDPipe()) id: string
+    @Param("id", parseUuid()) id: string
   ): Promise<Order> {
     return this.ordersService.createFromBooking(id);
   }

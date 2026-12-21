@@ -127,10 +127,10 @@ describe("createInitialData", () => {
 
     // Mock created services
     const mockServices = [
-      { id: "service-1", name: "Standard Klipp" },
-      { id: "service-2", name: "Styling Klipp" },
-      { id: "service-3", name: "Skjegg Trim" },
-      { id: "service-4", name: "Full Service" },
+      { id: "service-1", name: "Standardklipp" },
+      { id: "service-2", name: "Klipp og styling" },
+      { id: "service-3", name: "Skjeggtrim" },
+      { id: "service-4", name: "Full pakke" },
     ];
     (mockServiceRepository.save as jest.Mock).mockResolvedValue(mockServices);
 
@@ -153,10 +153,10 @@ describe("createInitialData", () => {
 
     // Verify services were created
     expect(mockServiceRepository.save).toHaveBeenCalledWith([
-      expect.objectContaining({ name: "Standard Klipp" }),
-      expect.objectContaining({ name: "Styling Klipp" }),
-      expect.objectContaining({ name: "Skjegg Trim" }),
-      expect.objectContaining({ name: "Full Service" }),
+      expect.objectContaining({ name: "Standardklipp" }),
+      expect.objectContaining({ name: "Klipp og styling" }),
+      expect.objectContaining({ name: "Skjeggtrim" }),
+      expect.objectContaining({ name: "Full pakke" }),
     ]);
 
     // Verify employee user was created
@@ -192,7 +192,7 @@ describe("createInitialData", () => {
   });
 
   test("reuses existing services instead of creating duplicates", async () => {
-    const existing = [{ id: "service-a", name: "Standard Klipp" } as Service];
+    const existing = [{ id: "service-a", name: "Standardklipp" } as Service];
     (mockServiceRepository.find as jest.Mock).mockResolvedValue(existing);
 
     await createInitialData(mockDataSource as DataSource);
@@ -319,7 +319,7 @@ describe("createInitialData", () => {
     (mockUserRepository.findOne as jest.Mock).mockResolvedValue(null);
 
     // Mock created services
-    const mockServices = [{ id: "service-1", name: "Standard Klipp" }];
+    const mockServices = [{ id: "service-1", name: "Standardklipp" }];
     (mockServiceRepository.save as jest.Mock).mockResolvedValue(mockServices);
 
     // Mock created employee user
@@ -342,7 +342,7 @@ describe("createInitialData", () => {
     // Verify employee user was created with default phone number
     expect(mockUserRepository.save).toHaveBeenCalledWith(
       expect.objectContaining({
-        phoneNumber: "+1234567890", // This is the default value
+        phoneNumber: "+47 912 34 567", // This is the default value
       })
     );
   });

@@ -208,7 +208,7 @@ describe("BookingsController", () => {
       const request = {} as Request & { shop?: ShopCode };
 
       await expect(controller.createWalkIn(walkInDto, request)).rejects.toThrow(
-        new BadRequestException("Shop information is required for walk-in bookings"),
+        new BadRequestException("Salonginformasjon mangler for drop-in-bestillinger"),
       );
       expect(mockBookingsService.createWalkIn).not.toHaveBeenCalled();
     });

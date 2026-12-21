@@ -65,7 +65,7 @@ export class BookingsService {
     const activeEmployees = allEmployees.filter((emp) => emp.isActive);
 
     if (activeEmployees.length === 0) {
-      throw new BadRequestException("No employees available");
+      throw new BadRequestException("Ingen ansatte er tilgjengelige");
     }
 
     // Find the employee with the least pending bookings
@@ -86,7 +86,7 @@ export class BookingsService {
     const customer = await users.save(
       users.create({
         firstName,
-        lastName: "Walk-in",
+        lastName: "(drop-in)",
         // Unique per walk-in: concurrent payments in the same millisecond must not collide.
         email: `walkin_${randomUUID()}@temp.com`,
         // Walk-ins never log in; an unguessable random password keeps the account closed.
@@ -109,7 +109,7 @@ export class BookingsService {
         service,
         startTime: startDate,
         endTime: endDate,
-        notes: `Walk-in booking from ${shop.shopName}`,
+        notes: `Drop-in fra ${shop.shopName}`,
         totalPrice: service.price,
         status,
       }),
@@ -164,7 +164,7 @@ export class BookingsService {
       );
 
       if (!isAvailable) {
-        throw new BadRequestException("Employee is not available at this time");
+        throw new BadRequestException("Den ansatte er ikke ledig på dette tidspunktet");
       }
 
       const bookings = manager.getRepository(Booking);
@@ -191,7 +191,7 @@ export class BookingsService {
     });
 
     if (!booking) {
-      throw new NotFoundException(`Booking with ID ${id} not found`);
+      throw new NotFoundException(`Fant ikke bestillingen med ID ${id}`);
     }
 
     return booking;
@@ -232,7 +232,7 @@ export class BookingsService {
       );
 
       if (!isAvailable) {
-        throw new BadRequestException("Employee is not available at this time");
+        throw new BadRequestException("Den ansatte er ikke ledig på dette tidspunktet");
       }
 
       booking.startTime = startDate;

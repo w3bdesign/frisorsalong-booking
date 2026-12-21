@@ -5,11 +5,11 @@ import { Service } from "../../services/entities/service.entity";
 import { Booking, BookingStatus } from "../../bookings/entities/booking.entity";
 import { createSampleBookings } from "./create-sample-bookings.seed";
 import * as bcrypt from "bcrypt";
-import { faker } from "@faker-js/faker";
+import { fakerNB_NO as faker } from "@faker-js/faker";
 
 jest.mock("bcrypt");
 jest.mock("@faker-js/faker", () => ({
-  faker: {
+  fakerNB_NO: {
     person: {
       firstName: jest.fn().mockReturnValue("John"),
       lastName: jest.fn().mockReturnValue("Doe"),
@@ -27,8 +27,8 @@ jest.mock("@faker-js/faker", () => ({
     date: {
       between: jest.fn(),
     },
-    lorem: {
-      sentence: jest.fn().mockReturnValue("Sample note"),
+    number: {
+      int: jest.fn().mockReturnValue(0),
     },
   },
 }));
@@ -181,7 +181,7 @@ describe("createSampleBookings", () => {
         service: mockServices[0],
         startTime: mockDate,
         endTime: expect.any(Date) as Date,
-        notes: "Sample note",
+        notes: "Kort i nakken, litt lengre på toppen.",
       })
     );
 
@@ -313,7 +313,7 @@ describe("createSampleBookings", () => {
         expect.objectContaining({
           status: BookingStatus.CANCELLED,
           cancelledAt: mockCancelDate,
-          cancellationReason: "Sample note",
+          cancellationReason: "Kunden ble syk.",
         })
       );
     }

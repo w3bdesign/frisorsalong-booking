@@ -10,7 +10,7 @@ export class PaymentBookingSummaryDto {
   @ApiProperty({ enum: BookingStatus })
   status!: BookingStatus;
 
-  @ApiProperty({ example: "Standard Klipp" })
+  @ApiProperty({ example: "Standardklipp" })
   serviceName!: string;
 
   @ApiProperty({ example: "Kari" })

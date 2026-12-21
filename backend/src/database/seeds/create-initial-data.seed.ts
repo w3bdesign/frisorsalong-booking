@@ -36,29 +36,29 @@ export const createInitialData = async (dataSource: DataSource): Promise<void> =
     const existingServices = (await serviceRepository.find()) as ServiceWithId[];
     const services = existingServices.length > 0 ? existingServices : await serviceRepository.save([
       {
-        name: "Standard Klipp",
+        name: "Standardklipp",
         description: "En standard og effektiv hårklipp for deg som har det travelt. Perfekt for å vedlikeholde din nåværende stil.",
         price: 299.0,
         duration: 20,
         isActive: true,
       },
       {
-        name: "Styling Klipp",
-        description: "Komplett hårklipp og styling-service. Inkluderer konsultasjon for å finne det perfekte utseendet.",
+        name: "Klipp og styling",
+        description: "Hårklipp med styling. Inkluderer en prat om hvilken stil som kler deg best.",
         price: 399.0,
         duration: 30,
         isActive: true,
       },
       {
-        name: "Skjegg Trim",
+        name: "Skjeggtrim",
         description: "Profesjonell skjeggtrimming og forming for å holde skjegget ditt velstelt.",
         price: 199.0,
         duration: 15,
         isActive: true,
       },
       {
-        name: "Full Service",
-        description: "Komplett pakke som inkluderer hårklipp, skjeggtrim og styling. Vår premium-tjeneste.",
+        name: "Full pakke",
+        description: "Hårklipp, skjeggtrim og styling i én behandling. Vår mest komplette tjeneste.",
         price: 549.0,
         duration: 45,
         isActive: true,
@@ -74,12 +74,12 @@ export const createInitialData = async (dataSource: DataSource): Promise<void> =
       // Create employee user
       const hashedPassword = await bcrypt.hash(employeePassword, 10);
       const employeeUser = await userRepository.save({
-        firstName: "John",
-        lastName: "Doe",
+        firstName: "Ola",
+        lastName: "Nordmann",
         email: employeeEmail,
         password: hashedPassword,
         role: UserRole.EMPLOYEE,
-        phoneNumber: process.env.EMPLOYEE_PHONE ?? "+1234567890",
+        phoneNumber: process.env.EMPLOYEE_PHONE ?? "+47 912 34 567",
       });
 
       // Create employee

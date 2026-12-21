@@ -67,7 +67,9 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 - The baseline migration is deliberately not reversible.
 
 ## Error Handling
-- Frontend messages are Norwegian. `extractErrorMessage` (`frontend/src/lib/errors.ts`) prefers the backend message and falls back to the caller's Norwegian text; the admin login store has its own status-code mapping.
+- Customers and staff are Norwegian: everything they can see is Norwegian (bokmål). That includes UI text, every HTTP error message from the backend, validation errors, data the app writes (such as the walk-in note "Drop-in fra …") and the seed data shown in the admin panel and screenshots. Only developer-facing text stays English: logs, `console.error`, config and seed failures, and internal errors that reach clients as a plain 500.
+- Validation messages come from `backend/src/config/validation.ts`: `createValidationPipe()` (global pipe, also used by the e2e tests) rewrites class-validator errors as "<felt> <regel>". When you add a DTO field or a validator, add its label to `FIELD_LABELS` or its rule to `RULES`; don't add per-route `ValidationPipe`s. Use `parseUuid()` instead of `ParseUUIDPipe` for route ids.
+- `extractErrorMessage` (`frontend/src/lib/errors.ts`) prefers the backend message and falls back to the caller's Norwegian text; the admin login store has its own status-code mapping.
 - Backend JWT validation returns plain objects, not entities, to avoid serialization issues.
 - A 401 on an admin page clears the session and redirects to `/admin/login` (`frontend/src/lib/api.ts`); 401s on public pages do not redirect.
 

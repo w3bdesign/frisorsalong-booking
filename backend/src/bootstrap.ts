@@ -1,8 +1,8 @@
 import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
-import { ValidationPipe } from "@nestjs/common";
 import { SwaggerModule, DocumentBuilder } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
+import { createValidationPipe } from "./config/validation";
 
 export async function bootstrap(): Promise<void> {
   // rawBody lets payment webhooks verify signatures over the exact bytes received.
@@ -23,21 +23,7 @@ export async function bootstrap(): Promise<void> {
     credentials: true,
   });
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      transform: true,
-      forbidNonWhitelisted: true,
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
-      disableErrorMessages: false,
-      validationError: {
-        target: false,
-        value: false,
-      },
-    }),
-  );
+  app.useGlobalPipes(createValidationPipe());
 
   const config = new DocumentBuilder()
     .setTitle("Hair Salon Booking API")

@@ -22,14 +22,14 @@ export class RegisterDto {
   password!: string;
 
   @ApiProperty({
-    example: "John",
+    example: "Ola",
     description: "User first name",
   })
   @IsString()
   firstName!: string;
 
   @ApiProperty({
-    example: "Doe",
+    example: "Nordmann",
     description: "User last name",
   })
   @IsString()

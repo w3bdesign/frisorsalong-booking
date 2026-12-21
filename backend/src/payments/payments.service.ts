@@ -162,7 +162,7 @@ export class PaymentsService {
     rawBody: Buffer,
   ): Promise<void> {
     if (providerName !== this.provider.name) {
-      throw new NotFoundException(`No webhook for provider "${providerName}"`);
+      throw new NotFoundException(`Ingen webhook for betalingsleverandøren "${providerName}"`);
     }
 
     const event = await this.provider.parseWebhook(headers, rawBody);
@@ -176,7 +176,7 @@ export class PaymentsService {
       relations: PAYMENT_RELATIONS,
     });
     if (!payment) {
-      throw new NotFoundException(`Payment ${id} not found`);
+      throw new NotFoundException(`Fant ikke betalingen ${id}`);
     }
     return payment;
   }
@@ -206,7 +206,7 @@ export class PaymentsService {
         : null;
     // A payment already tied to a different provider reference is not this one.
     if (!byId || (byId.providerReference ?? event.providerReference) !== event.providerReference) {
-      throw new NotFoundException("Unknown payment");
+      throw new NotFoundException("Ukjent betaling");
     }
     byId.providerReference = event.providerReference;
     return byId;

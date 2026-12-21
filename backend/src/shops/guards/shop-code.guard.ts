@@ -22,7 +22,7 @@ export class ShopCodeGuard implements CanActivate {
     const shopCode = this.getShopCodeFromHeaders(request);
 
     if (!shopCode) {
-      throw new UnauthorizedException("Shop code is required");
+      throw new UnauthorizedException("Salongkode mangler");
     }
 
     try {
@@ -38,7 +38,7 @@ export class ShopCodeGuard implements CanActivate {
       if (error instanceof Error) {
         throw new UnauthorizedException(error.message);
       }
-      throw new UnauthorizedException("Invalid shop code");
+      throw new UnauthorizedException("Ugyldig salongkode");
     }
   }
 

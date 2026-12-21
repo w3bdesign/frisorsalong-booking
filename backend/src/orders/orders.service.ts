@@ -23,7 +23,7 @@ export class OrdersService {
     });
 
     if (!booking) {
-      throw new NotFoundException(`Booking #${bookingId} not found`);
+      throw new NotFoundException(`Fant ikke bestilling #${bookingId}`);
     }
 
     // Only a booking that is in the queue can be completed; an unpaid, cancelled
@@ -33,7 +33,7 @@ export class OrdersService {
       booking.status !== BookingStatus.CONFIRMED
     ) {
       throw new BadRequestException(
-        `Booking #${bookingId} cannot be completed from status "${booking.status}"`,
+        `Bestilling #${bookingId} kan ikke fullføres fra status "${booking.status}"`,
       );
     }
 
@@ -85,7 +85,7 @@ export class OrdersService {
     });
 
     if (!order) {
-      throw new NotFoundException(`Order #${id} not found`);
+      throw new NotFoundException(`Fant ikke ordre #${id}`);
     }
 
     return order;
@@ -108,7 +108,7 @@ export class OrdersService {
     });
 
     if (!order) {
-      throw new NotFoundException(`Order #${id} not found`);
+      throw new NotFoundException(`Fant ikke ordre #${id}`);
     }
 
     return order;

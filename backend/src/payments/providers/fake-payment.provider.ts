@@ -72,10 +72,10 @@ export class FakePaymentProvider implements PaymentProvider {
   private refundNow(providerReference: string, amount?: number): ProviderPaymentState {
     const record = this.find(providerReference);
     if (record.status !== PaymentStatus.CAPTURED) {
-      throw new BadRequestException("Only captured payments can be refunded");
+      throw new BadRequestException("Bare gjennomførte betalinger kan refunderes");
     }
     if (amount !== undefined && (amount <= 0 || amount > record.amount)) {
-      throw new BadRequestException("Invalid refund amount");
+      throw new BadRequestException("Ugyldig refusjonsbeløp");
     }
     record.status = PaymentStatus.REFUNDED;
     return { status: record.status };
@@ -84,18 +84,18 @@ export class FakePaymentProvider implements PaymentProvider {
   private parse(headers: WebhookHeaders, rawBody: Buffer): PaymentWebhookEvent {
     const signature = headers[FAKE_SIGNATURE_HEADER];
     if (typeof signature !== "string" || !this.isValidSignature(signature, rawBody)) {
-      throw new UnauthorizedException("Invalid webhook signature");
+      throw new UnauthorizedException("Ugyldig webhook-signatur");
     }
 
     let body: unknown;
     try {
       body = JSON.parse(rawBody.toString("utf8"));
     } catch {
-      throw new BadRequestException("Webhook body is not valid JSON");
+      throw new BadRequestException("Webhook-innholdet er ikke gyldig JSON");
     }
 
     if (!isFakeWebhookBody(body)) {
-      throw new BadRequestException("Webhook body is missing fields");
+      throw new BadRequestException("Webhook-innholdet mangler felt");
     }
 
     const record = this.payments.get(body.providerReference);
@@ -128,7 +128,7 @@ export class FakePaymentProvider implements PaymentProvider {
   private find(providerReference: string): FakePaymentRecord {
     const record = this.payments.get(providerReference);
     if (!record) {
-      throw new NotFoundException(`Unknown payment ${providerReference}`);
+      throw new NotFoundException(`Ukjent betaling ${providerReference}`);
     }
     return record;
   }

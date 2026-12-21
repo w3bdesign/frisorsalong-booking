@@ -13,7 +13,7 @@ export class UsersService {
   async findOne(id: string): Promise<User> {
     const user: User | null = await this.usersRepository.findOne({ where: { id } });
     if (!user) {
-      throw new NotFoundException(`User with ID ${id} not found`);
+      throw new NotFoundException(`Fant ikke brukeren med ID ${id}`);
     }
     return user;
   }
