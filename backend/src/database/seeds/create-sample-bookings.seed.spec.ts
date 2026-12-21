@@ -101,7 +101,7 @@ describe("createSampleBookings", () => {
       entity: EntityTarget<T>
     ): Repository<T> => {
       const entityName = typeof entity === "function" ? entity.name : "Unknown";
-      const repository = repositories[entityName as keyof RepositoryMapping];
+      const repository = (repositories as Partial<RepositoryMapping>)[entityName as keyof RepositoryMapping];
 
       if (!repository) {
         throw new Error(`Repository not mocked for entity: ${entityName}`);
@@ -121,8 +121,8 @@ describe("createSampleBookings", () => {
       EMPLOYEE_EMAIL: "employee@example.com",
     };
 
-    jest.spyOn(console, "log").mockImplementation(() => {});
-    jest.spyOn(console, "error").mockImplementation(() => {});
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
+    jest.spyOn(console, "error").mockImplementation(() => undefined);
 
     jest.clearAllMocks();
   });
@@ -240,30 +240,6 @@ describe("createSampleBookings", () => {
     ).rejects.toThrow("Failed to select service or customer for booking 1");
   });
 
-  it("should throw error when saving bookings fails", async () => {
-    const mockEmployee = {
-      id: "employee-1",
-      user: { email: "employee@example.com" },
-    };
-    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
-    const mockCustomer = { id: "customer-1" };
-
-    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue(
-      mockEmployee
-    );
-    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
-    (faker.helpers.arrayElement as jest.Mock)
-      .mockReturnValueOnce(mockServices[0]) // First call for service
-      .mockReturnValue(mockCustomer); // Subsequent calls for customer
-    (mockBookingRepository.save as jest.Mock).mockResolvedValue(null);
-
-    await expect(
-      createSampleBookings(mockDataSource as DataSource)
-    ).rejects.toThrow(
-      "Failed to save bookings - no bookings returned from save operation"
-    );
-  });
-
   it("should throw error when status weight determination fails", async () => {
     const mockEmployee = {
       id: "employee-1",
@@ -341,5 +317,38 @@ describe("createSampleBookings", () => {
         })
       );
     }
+  });
+
+  it("should throw error when no services exist", async () => {
+    const services: unknown[] = [];
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue({ id: "employee-1" });
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(services);
+
+    await expect(
+      createSampleBookings(mockDataSource as DataSource)
+    ).rejects.toThrow("No services found. Please run initial data seed first.");
+
+    expect(mockBookingRepository.save).not.toHaveBeenCalled();
+  });
+
+  it("dates the cancellation between now and a future start time", async () => {
+    (mockEmployeeRepository.findOne as jest.Mock).mockResolvedValue({ id: "employee-1" });
+    const mockServices = [{ id: "service-1", duration: 30, price: 30 }];
+    (mockServiceRepository.find as jest.Mock).mockResolvedValue(mockServices);
+    (faker.helpers.arrayElement as jest.Mock)
+      .mockReturnValueOnce(mockServices[0])
+      .mockReturnValue({ id: "customer-1" });
+    (faker.helpers.maybe as jest.Mock).mockReturnValue("A note");
+    Math.random = jest.fn().mockReturnValue(0.95);
+    const futureStart = new Date("2099-01-01T10:00:00Z");
+    const mockDateBetween = faker.date.between as jest.Mock;
+    mockDateBetween.mockReturnValueOnce(futureStart).mockReturnValue(new Date());
+
+    await createSampleBookings(mockDataSource as DataSource);
+
+    expect(mockDateBetween).toHaveBeenCalledWith({
+      from: expect.any(Date) as Date,
+      to: futureStart,
+    });
   });
 });

@@ -117,6 +117,10 @@ jest.mock("./shops/shops.module", () => ({
   ShopsModule: class MockShopsModule extends BaseMockModule {},
 }));
 
+jest.mock("./payments/payments.module", () => ({
+  PaymentsModule: class MockPaymentsModule extends BaseMockModule {},
+}));
+
 // Mock entities
 jest.mock("./users/entities/user.entity", () => ({
   User: class MockUser {
@@ -187,9 +191,7 @@ describe("AppModule", () => {
   });
 
   afterEach(async () => {
-    if (app) {
-      await app.close();
-    }
+    await app.close();
   });
 
   it("should be defined", () => {

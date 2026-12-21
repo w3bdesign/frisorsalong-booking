@@ -34,11 +34,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new Error("JWT_SECRET is not configured");
     }
 
-    // Type assertion to ensure type safety
     const jwtExtractor = ExtractJwt.fromAuthHeaderAsBearerToken();
-    if (!jwtExtractor || typeof jwtExtractor !== 'function') {
-      throw new Error("Failed to initialize JWT extractor");
-    }
 
     super({
       jwtFromRequest: jwtExtractor,
@@ -65,7 +61,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
       const user = await this.usersRepository.findOne({
         where: { id: payload.sub },
-        select: ["id", "email", "firstName", "lastName", "role"],
+        select: { id: true, email: true, firstName: true, lastName: true, role: true },
       });
 
       if (!user) {

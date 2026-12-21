@@ -18,12 +18,8 @@ async function fetchConfirmedBookings(
 ): Promise<Booking[]> {
   const confirmedBookings = await bookingRepository.find({
     where: { status: BookingStatus.CONFIRMED },
-    relations: ["customer", "employee", "service"],
-  }) as Booking[] | null;
-
-  if (!confirmedBookings || !Array.isArray(confirmedBookings)) {
-    throw new Error('Failed to fetch confirmed bookings');
-  }
+    relations: { customer: true, employee: true, service: true },
+  });
 
   return confirmedBookings;
 }
@@ -39,14 +35,8 @@ async function saveOrder(
     notes: `Order created for booking ${booking.id}`,
   });
 
-  if (!order) {
-    throw new Error(`Failed to create order for booking ${booking.id}`);
-  }
 
   const savedOrder: Order = await orderRepository.save(order);
-  if (!savedOrder) {
-    throw new Error(`Failed to save order for booking ${booking.id}`);
-  }
 
   return savedOrder;
 }

@@ -1,0 +1,55 @@
+{
+  "name": "frisorsalong-frontend",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=11"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "run-p type-check \"build-only {@}\" --",
+    "preview": "vite preview",
+    "test:unit": "vitest",
+    "build-only": "vite build",
+    "type-check": "vue-tsc --build --force",
+    "lint": "eslint . --fix",
+    "format": "prettier --write src/",
+    "test:coverage": "vitest run --coverage",
+    "lint:check": "eslint . --max-warnings 0"
+  },
+  "dependencies": {
+    "axios": "^1.22.0",
+    "chart.js": "^4.6.3",
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
+  },
+  "devDependencies": {
+    "@pinia/testing": "^2.0.3",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vitest/eslint-plugin": "1.6.28",
+    "@vue/eslint-config-prettier": "^10.2.0",
+    "@vue/eslint-config-typescript": "^14.9.0",
+    "@vue/test-utils": "^2.6.0",
+    "@vue/tsconfig": "^0.9.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "eslint-plugin-vue": "^10.13.0",
+    "jsdom": "^31.3.0",
+    "npm-run-all2": "^9.1.0",
+    "postcss": "^8.5.35",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.3"
+  }
+}

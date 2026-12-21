@@ -1,6 +1,7 @@
 import { Controller, Get, Redirect } from "@nestjs/common";
 import { AppService } from "./app.service";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
+import { SkipThrottle } from "@nestjs/throttler";
 
 @ApiTags('App')
 @Controller()
@@ -21,7 +22,8 @@ export class AppController {
   }
 
   @Get('health')
-  @ApiOperation({ summary: 'Health check endpoint' })
+  @SkipThrottle()
+  @ApiOperation({ summary: 'Liveness check (the process is up); see /health/ready for the database' })
   healthCheck(): { status: string } {
     return { status: 'ok' };
   }

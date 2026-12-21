@@ -111,8 +111,45 @@ describe('AuthModule', () => {
 
     it('should have the correct controllers', () => {
       const controllers = Reflect.getMetadata('controllers', AuthModule) as Constructor<unknown>[];
-      expect(controllers).toBeDefined();
-      expect(controllers.length).toBe(1);
+      expect(controllers).toHaveLength(1);
+    });
+  });
+
+  describe('JwtModule options factory', () => {
+    const getJwtOptionsFactory = (): ((config: ConfigService) => {
+      secret: unknown;
+      signOptions: { expiresIn: unknown };
+    }) => {
+      const imports = Reflect.getMetadata('imports', AuthModule) as ModuleMetadata['imports'];
+      const jwtModuleConfig = imports.find(
+        (imp): imp is DynamicModule =>
+          typeof imp === 'object' && 'module' in imp && imp.module === JwtModule,
+      );
+      const optionsProvider = jwtModuleConfig?.providers?.find(
+        (p): p is FactoryProvider => typeof p === 'object' && 'useFactory' in p,
+      );
+      if (!optionsProvider) {
+        throw new Error('JwtModule options factory not found');
+      }
+      return optionsProvider.useFactory as (config: ConfigService) => {
+        secret: unknown;
+        signOptions: { expiresIn: unknown };
+      };
+    };
+
+    const configWith = (values: Record<string, string>): ConfigService =>
+      ({ get: (key: string) => values[key] }) as unknown as ConfigService;
+
+    it('uses JWT_SECRET and JWT_EXPIRATION from config', () => {
+      const options = getJwtOptionsFactory()(
+        configWith({ JWT_SECRET: 'secret', JWT_EXPIRATION: '2h' }),
+      );
+      expect(options).toEqual({ secret: 'secret', signOptions: { expiresIn: '2h' } });
+    });
+
+    it('defaults the token expiry to one hour', () => {
+      const options = getJwtOptionsFactory()(configWith({ JWT_SECRET: 'secret' }));
+      expect(options.signOptions.expiresIn).toBe('1h');
     });
   });
 });

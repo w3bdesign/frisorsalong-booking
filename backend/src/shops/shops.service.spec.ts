@@ -149,8 +149,7 @@ describe("ShopsService", () => {
       expect(result).toBeDefined();
       expect(result.shopName).toBe("Test Shop");
       expect(result.code).toBeDefined();
-      expect(typeof result.code).toBe("string");
-      expect(result.code.length).toBe(6);
+      expect(result.code).toHaveLength(6);
       expect(mockRepository.save).toHaveBeenCalled();
     });
   });

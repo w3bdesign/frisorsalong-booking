@@ -1,6 +1,7 @@
 import { DataSource } from "typeorm";
 import { config } from "dotenv";
 import { join } from "path";
+import { databaseSsl } from "./src/config/database-ssl";
 
 // Load environment variables
 config();
@@ -9,32 +10,13 @@ export default new DataSource({
   type: "postgres",
   url: process.env.DATABASE_URL,
   entities: [join(__dirname, "src", "**", "*.entity{.ts,.js}")],
+  // Hardcoded on purpose: list every migration here in order.
   migrations: [
-    join(
-      __dirname,
-      "src",
-      "database",
-      "migrations",
-      "1731981975581-InitialMigration.ts"
-    ),
-    join(
-      __dirname,
-      "src",
-      "database",
-      "migrations",
-      "1731981975582-CreateBookingSystem.ts"
-    ),
-    join(
-      __dirname,
-      "src",
-      "database",
-      "migrations",
-      "1731981975584-AddShopCodes.ts"
-    ),
+    join(__dirname, "src", "database", "migrations", "1797803077028-Baseline.ts"),
+    join(__dirname, "src", "database", "migrations", "1797803258394-CreatePayments.ts"),
+    join(__dirname, "src", "database", "migrations", "1797900000000-AddPaymentIdempotency.ts"),
   ],
   synchronize: false,
   logging: process.env.NODE_ENV === "development",
-  ssl: {
-    rejectUnauthorized: false,
-  },
+  ssl: databaseSsl(process.env.DATABASE_SSL),
 });

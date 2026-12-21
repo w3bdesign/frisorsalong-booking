@@ -59,7 +59,6 @@ describe("AuthController", () => {
       password: "password123",
       firstName: "Test",
       lastName: "User",
-      role: UserRole.CUSTOMER,
     };
 
     it("should successfully register a new user", async () => {

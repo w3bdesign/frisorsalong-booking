@@ -90,7 +90,7 @@ describe("ServicesService", () => {
             id: "employee-1",
           },
         },
-        relations: ["employees"],
+        relations: { employees: true },
       });
     });
 
@@ -105,7 +105,7 @@ describe("ServicesService", () => {
             id: "employee-1",
           },
         },
-        relations: ["employees"],
+        relations: { employees: true },
       });
     });
   });

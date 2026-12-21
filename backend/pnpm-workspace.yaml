@@ -3,3 +3,5 @@ allowBuilds:
   '@scarf/scarf': true
   bcrypt: true
   unrs-resolver: true
+  # Only a build-from-source fallback; prebuilt binaries come from optional dependencies.
+  '@parcel/watcher': false

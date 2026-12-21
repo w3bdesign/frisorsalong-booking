@@ -1,10 +1,16 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Not, MoreThan, LessThan, FindOptionsWhere } from 'typeorm';
+import { Repository, Not, MoreThan, LessThan, FindOptionsWhere, EntityManager } from 'typeorm';
 import { Employee } from './entities/employee.entity';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'node:crypto';
+
+/** An 8-character temporary password from a cryptographically secure source. */
+function generateTemporaryPassword(): string {
+  return randomBytes(6).toString('base64url');
+}
 import { User, UserRole } from '../users/entities/user.entity';
 import { Booking } from '../bookings/entities/booking.entity';
 
@@ -38,8 +44,7 @@ export class EmployeesService {
       throw new ConflictException('Email already exists');
     }
 
-    // Generate temporary password
-    const temporaryPassword = Math.random().toString(36).slice(-8);
+    const temporaryPassword = generateTemporaryPassword();
     const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
 
     // Create user
@@ -71,7 +76,7 @@ export class EmployeesService {
 
   async findAll(): Promise<Employee[]> {
     const employees: Employee[] = await this.employeeRepository.find({
-      relations: ['user', 'services'],
+      relations: { user: true, services: true },
       where: { isActive: true },
     });
     return employees;
@@ -80,7 +85,7 @@ export class EmployeesService {
   async findOne(id: string): Promise<Employee> {
     const employee = await this.employeeRepository.findOne({
       where: { id },
-      relations: ['user', 'services'],
+      relations: { user: true, services: true },
     });
 
     if (!employee) {
@@ -93,7 +98,7 @@ export class EmployeesService {
   async findByUserId(userId: string): Promise<Employee> {
     const employee = await this.employeeRepository.findOne({
       where: { user: { id: userId } },
-      relations: ['user', 'services'],
+      relations: { user: true, services: true },
     });
 
     if (!employee) {
@@ -107,7 +112,9 @@ export class EmployeesService {
     employeeId: string,
     startTime: Date,
     endTime: Date,
-    excludeBookingId?: string
+    excludeBookingId?: string,
+    /** Run the overlap query in the caller's transaction (see lockEmployeeSchedule). */
+    manager?: EntityManager,
   ): Promise<boolean> {
     const employee = await this.findOne(employeeId);
     
@@ -155,7 +162,7 @@ export class EmployeesService {
       const [startHour, startMinute] = slot.start.split(':').map(Number);
       const [endHour, endMinute] = slot.end.split(':').map(Number);
 
-      if (isNaN(startHour) || isNaN(startMinute) || isNaN(endHour) || isNaN(endMinute)) {
+      if (Number.isNaN(startHour) || Number.isNaN(startMinute) || Number.isNaN(endHour) || Number.isNaN(endMinute)) {
         return false;
       }
 
@@ -181,7 +188,8 @@ export class EmployeesService {
       whereCondition.id = Not(excludeBookingId);
     }
 
-    const overlappingBookings = await this.bookingRepository.count({
+    const bookings = manager ? manager.getRepository(Booking) : this.bookingRepository;
+    const overlappingBookings = await bookings.count({
       where: whereCondition,
     });
 
@@ -190,7 +198,7 @@ export class EmployeesService {
 
   async resetPassword(id: string): Promise<{ temporaryPassword: string }> {
     const employee = await this.findOne(id);
-    const temporaryPassword = Math.random().toString(36).slice(-8);
+    const temporaryPassword = generateTemporaryPassword();
     const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
 
     await this.userRepository.update(employee.user.id, {

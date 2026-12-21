@@ -1,18 +1,20 @@
-import { IsOptional, IsEnum, IsString, IsDateString } from "class-validator";
-import { Exclude, Transform } from "class-transformer";
+import { Allow, IsOptional, IsEnum, IsString, IsDateString } from "class-validator";
+import { Transform } from "class-transformer";
 import { BookingStatus } from "../entities/booking.entity";
 
 export class UpdateBookingDto {
-  @Exclude()
+  // Read-only display fields the admin edit form sends back. Accepted so the
+  // request validates, but never applied (see BookingsService.update).
+  @Allow()
   id?: string;
 
-  @Exclude()
+  @Allow()
   customerName?: string;
 
-  @Exclude()
+  @Allow()
   employeeName?: string;
 
-  @Exclude()
+  @Allow()
   serviceName?: string;
 
   @IsOptional()

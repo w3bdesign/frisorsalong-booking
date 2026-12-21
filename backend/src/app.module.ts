@@ -10,7 +10,13 @@ import { EmployeesModule } from "./employees/employees.module";
 import { ServicesModule } from "./services/services.module";
 import { OrdersModule } from "./orders/orders.module";
 import { ShopsModule } from "./shops/shops.module";
+import { PaymentsModule } from "./payments/payments.module";
+import { APP_GUARD } from "@nestjs/core";
+import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
+import { HealthModule } from "./health/health.module";
+import { GLOBAL_RATE_LIMIT, RATE_LIMIT_MESSAGE } from "./config/rate-limits";
 import { join } from "node:path";
+import { databaseSsl } from "./config/database-ssl";
 
 @Module({
   imports: [
@@ -25,9 +31,7 @@ import { join } from "node:path";
         entities: [join(__dirname, "**", "*.entity{.ts,.js}")],
         synchronize: false,
         logging: configService.get("NODE_ENV") === "development",
-        ssl: {
-          rejectUnauthorized: false,
-        },
+        ssl: databaseSsl(configService.get<string>("DATABASE_SSL")),
       }),
       inject: [ConfigService],
     }),
@@ -38,8 +42,16 @@ import { join } from "node:path";
     ServicesModule,
     OrdersModule,
     ShopsModule,
+    PaymentsModule,
+    HealthModule,
+    // In-memory counters: fine for one API instance. Several instances need a
+    // shared store (e.g. Redis) to enforce one limit between them.
+    ThrottlerModule.forRoot({
+      throttlers: [GLOBAL_RATE_LIMIT],
+      errorMessage: RATE_LIMIT_MESSAGE,
+    }),
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule {}

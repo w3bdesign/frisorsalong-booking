@@ -10,6 +10,8 @@ import {
 import { Exclude } from "class-transformer";
 import * as bcrypt from "bcrypt";
 
+const BCRYPT_HASH = /^\$2[abxy]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
 export enum UserRole {
   CUSTOMER = "customer",
   EMPLOYEE = "employee",
@@ -19,42 +21,44 @@ export enum UserRole {
 @Entity("users")
 export class User {
   @PrimaryGeneratedColumn("uuid")
-  id: string;
+  id!: string;
 
   @Column({ length: 100 })
-  firstName: string;
+  firstName!: string;
 
   @Column({ length: 100 })
-  lastName: string;
+  lastName!: string;
 
   @Column({ unique: true })
-  email: string;
+  email!: string;
 
   @Column()
   @Exclude()
-  password: string;
+  password!: string;
 
   @Column({
     type: "enum",
     enum: UserRole,
     default: UserRole.CUSTOMER,
   })
-  role: UserRole;
+  role!: UserRole;
 
-  @Column({ nullable: true })
-  phoneNumber: string;
+  @Column({ type: "varchar", nullable: true })
+  phoneNumber!: string | null;
 
   @CreateDateColumn()
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn()
-  updatedAt: Date;
+  updatedAt!: Date;
 
   @BeforeInsert()
   @BeforeUpdate()
   async hashPassword(): Promise<void> {
-    // Only hash the password if it has been modified
-    if (this.password) {
+    // Hash plain-text passwords only. A value that is already a bcrypt hash
+    // (pre-hashed by a seed, or loaded from the database and saved again)
+    // must not be hashed a second time, or the user can no longer log in.
+    if (this.password && !BCRYPT_HASH.test(this.password)) {
       const salt = await bcrypt.genSalt();
       this.password = await bcrypt.hash(this.password, salt);
     }

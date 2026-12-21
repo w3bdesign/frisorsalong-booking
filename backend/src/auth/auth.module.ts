@@ -19,7 +19,7 @@ import { User } from "../users/entities/user.entity";
       useFactory: (configService: ConfigService) => ({
         secret: configService.get("JWT_SECRET"),
         signOptions: {
-          expiresIn: configService.get("JWT_EXPIRATION") || "1h",
+          expiresIn: configService.get("JWT_EXPIRATION") ?? "1h",
         },
       }),
     }),

@@ -20,16 +20,16 @@ export class CreateEmployeeDto {
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
-  firstName: string;
+  firstName!: string;
 
   @ApiProperty()
   @IsString()
   @IsNotEmpty()
-  lastName: string;
+  lastName!: string;
 
   @ApiProperty()
   @IsEmail()
-  email: string;
+  email!: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -39,7 +39,7 @@ export class CreateEmployeeDto {
   @ApiProperty()
   @IsArray()
   @IsString({ each: true })
-  specializations: string[];
+  specializations!: string[];
 
   @ApiPropertyOptional({
     description: 'Employee availability schedule',

@@ -10,37 +10,37 @@ describe("UpdateEmployeeDto", () => {
 
   it("should validate an empty DTO", async () => {
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should validate with only firstName", async () => {
     dto.firstName = "John";
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should validate with only lastName", async () => {
     dto.lastName = "Doe";
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should validate with only email", async () => {
     dto.email = "john@example.com";
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should validate with only specializations", async () => {
     dto.specializations = ["haircut"];
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should validate with only isActive", async () => {
     dto.isActive = false;
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should validate with only availability", async () => {
@@ -48,7 +48,7 @@ describe("UpdateEmployeeDto", () => {
       monday: [{ start: "09:00", end: "17:00" }],
     };
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should validate with all fields", async () => {
@@ -61,7 +61,7 @@ describe("UpdateEmployeeDto", () => {
       monday: [{ start: "09:00", end: "17:00" }],
     };
     const errors = await validate(dto);
-    expect(errors.length).toBe(0);
+    expect(errors).toHaveLength(0);
   });
 
   it("should validate email format when provided", async () => {

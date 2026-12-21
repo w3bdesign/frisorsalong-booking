@@ -1,6 +1,5 @@
-import { DataSource } from "typeorm";
-import { PostgresConnectionOptions } from "typeorm/driver/postgres/PostgresConnectionOptions";
-import { createDataSource, runSeeds } from "./run-seeds";
+import { DataSource, DataSourceOptions } from "typeorm";
+import { createDataSource, runSeedCli, runSeeds } from "./run-seeds";
 import { createAdminUser } from "./create-admin-user.seed";
 import { createInitialData } from "./create-initial-data.seed";
 import { createSampleBookings } from "./create-sample-bookings.seed";
@@ -18,6 +17,7 @@ jest.mock("typeorm", () => {
         options,
         initialize: jest.fn().mockResolvedValue(undefined),
         destroy: jest.fn().mockResolvedValue(undefined),
+        getRepository: jest.fn(() => ({ count: jest.fn().mockResolvedValue(0) })),
       };
     }),
   };
@@ -31,6 +31,9 @@ jest.mock("./create-admin-user.seed", () => ({
 jest.mock("./create-initial-data.seed", () => ({
   createInitialData: jest.fn(),
 }));
+jest.mock("./create-shop-code.seed", () => ({
+  createShopCode: jest.fn(),
+}));
 jest.mock("./create-sample-bookings.seed", () => ({
   createSampleBookings: jest.fn(),
 }));
@@ -43,7 +46,7 @@ describe("run-seeds", () => {
   const createMockDataSource = (): DataSource =>
     ({
       name: "default",
-      options: {} as PostgresConnectionOptions,
+      options: {} as DataSourceOptions,
       isInitialized: false,
       initialize: jest.fn().mockResolvedValue(undefined),
       destroy: jest.fn().mockResolvedValue(undefined),
@@ -54,7 +57,7 @@ describe("run-seeds", () => {
       createQueryRunner: jest.fn(),
       getMetadata: jest.fn(),
       hasMetadata: jest.fn(),
-      getRepository: jest.fn(),
+      getRepository: jest.fn(() => ({ count: jest.fn().mockResolvedValue(0) })),
       getTreeRepository: jest.fn(),
       getMongoRepository: jest.fn(),
       transaction: jest.fn(),
@@ -94,7 +97,7 @@ describe("run-seeds", () => {
       process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/db";
       const dataSource = createDataSource();
       expect(dataSource).toBeDefined();
-      expect((dataSource.options as PostgresConnectionOptions).url).toBe(
+      expect((dataSource.options as { url?: string }).url).toBe(
         process.env.DATABASE_URL
       );
     });
@@ -130,11 +133,16 @@ describe("run-seeds", () => {
       expect(result).toBe(true);
     });
 
-    it("should throw error for invalid DataSource", async () => {
-      const invalidDataSource = undefined as unknown as DataSource;
-      await expect(runSeeds(invalidDataSource)).rejects.toThrow(
-        "Invalid DataSource provided"
-      );
+    it("skips sample bookings and orders when bookings already exist", async () => {
+      jest.mocked(mockDataSource.getRepository).mockReturnValueOnce({
+        count: jest.fn().mockResolvedValue(5),
+      } as never);
+
+      await runSeeds(mockDataSource);
+
+      expect(createInitialData).toHaveBeenCalled();
+      expect(createSampleBookings).not.toHaveBeenCalled();
+      expect(createSampleOrders).not.toHaveBeenCalled();
     });
 
     it("should handle initialization error", async () => {
@@ -170,5 +178,70 @@ describe("run-seeds", () => {
         "Seed operation failed: String error"
       );
     });
+
+    it("should report an unknown error for values that are neither Errors nor strings", async () => {
+      (createAdminUser as jest.Mock).mockRejectedValue({ code: 42 });
+
+      await expect(runSeeds(mockDataSource)).rejects.toThrow(
+        "Seed operation failed: Unknown error"
+      );
+      expect(console.error).toHaveBeenCalledWith("Error running seeds:", "Unknown error");
+    });
+  });
+});
+
+describe("runSeedCli", () => {
+  const originalUrl = process.env.DATABASE_URL;
+  let exit: jest.SpyInstance;
+  let consoleError: jest.SpyInstance;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, "log").mockImplementation(() => undefined);
+    consoleError = jest.spyOn(console, "error").mockImplementation(() => undefined);
+    exit = jest.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    jest.mocked(createAdminUser).mockResolvedValue(undefined);
+    jest.mocked(createInitialData).mockResolvedValue(undefined);
+    jest.mocked(createSampleBookings).mockResolvedValue({ total: 0, confirmed: 0, pending: 0, cancelled: 0 });
+    jest.mocked(createSampleOrders).mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    process.env.DATABASE_URL = originalUrl;
+    jest.restoreAllMocks();
+  });
+
+  it("seeds, closes the connection and exits with 0", async () => {
+    process.env.DATABASE_URL = "postgres://localhost/test";
+
+    await runSeedCli();
+
+    expect(createAdminUser).toHaveBeenCalled();
+    const dataSource = jest.mocked(DataSource).mock.results.at(-1)?.value as { destroy: jest.Mock };
+    expect(dataSource.destroy).toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+
+  it("exits with 1 when a seed fails", async () => {
+    process.env.DATABASE_URL = "postgres://localhost/test";
+    jest.mocked(createAdminUser).mockRejectedValueOnce(new Error("boom"));
+
+    await runSeedCli();
+
+    expect(consoleError).toHaveBeenCalledWith("Seed process failed:", expect.stringContaining("boom"));
+    expect(exit).toHaveBeenCalledWith(1);
+  });
+
+  it("exits with 1 when no database is configured", async () => {
+    delete process.env.DATABASE_URL;
+
+    await runSeedCli();
+
+    expect(consoleError).toHaveBeenCalledWith(
+      "Failed to create DataSource:",
+      expect.stringContaining("DATABASE_URL"),
+    );
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(createAdminUser).not.toHaveBeenCalled();
   });
 });

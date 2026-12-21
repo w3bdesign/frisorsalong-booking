@@ -13,6 +13,8 @@ import { AuthResponse, UserResponse } from "./interfaces/auth.interface";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { GetUser } from "./decorators/get-user.decorator";
 import { User } from "../users/entities/user.entity";
+import { Throttle } from "@nestjs/throttler";
+import { AUTH_RATE_LIMIT } from "../config/rate-limits";
 
 @ApiTags("Authentication")
 @Controller("auth")
@@ -20,6 +22,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post("register")
+  @Throttle(AUTH_RATE_LIMIT)
   @ApiOperation({ summary: "Register a new user" })
   @ApiBody({ type: RegisterDto })
   @ApiResponse({
@@ -44,6 +47,10 @@ export class AuthController {
     description: "Email already exists",
   })
   @ApiResponse({
+    status: 429,
+    description: "Too many attempts from this IP; try again in a minute",
+  })
+  @ApiResponse({
     status: 500,
     description: "Internal server error",
   })
@@ -52,6 +59,7 @@ export class AuthController {
   }
 
   @Post("login")
+  @Throttle(AUTH_RATE_LIMIT)
   @ApiOperation({ summary: "Login user" })
   @ApiBody({ type: LoginDto })
   @ApiResponse({
@@ -74,6 +82,10 @@ export class AuthController {
   @ApiResponse({
     status: 401,
     description: "Invalid credentials",
+  })
+  @ApiResponse({
+    status: 429,
+    description: "Too many attempts from this IP; try again in a minute",
   })
   @ApiResponse({
     status: 500,

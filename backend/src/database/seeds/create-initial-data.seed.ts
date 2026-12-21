@@ -32,8 +32,9 @@ export const createInitialData = async (dataSource: DataSource): Promise<void> =
       );
     }
 
-    // Create services
-    const services = await serviceRepository.save([
+    // Create services once; re-running the seed reuses them instead of duplicating.
+    const existingServices = (await serviceRepository.find()) as ServiceWithId[];
+    const services = existingServices.length > 0 ? existingServices : await serviceRepository.save([
       {
         name: "Standard Klipp",
         description: "En standard og effektiv hårklipp for deg som har det travelt. Perfekt for å vedlikeholde din nåværende stil.",
@@ -119,7 +120,7 @@ export const createInitialData = async (dataSource: DataSource): Promise<void> =
       console.log("Employee user already exists");
     }
   } catch (error) {
-    console.error("Error creating initial data:", error instanceof Error ? error.message : String(error));
+    console.error("Error creating initial data:", error instanceof Error ? error.message : error);
     throw error;
   }
 };

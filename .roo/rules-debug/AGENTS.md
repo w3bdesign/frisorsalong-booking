@@ -1,26 +1,27 @@
 # Project Debug Rules (Non-Obvious Only)
 
-## Debugging Environment
-- JWT strategy logs extensively to console (lines 54-82) - intentional production debugging
-- Database connection logs only in development (NODE_ENV=development)
-- Swagger docs at `/api-docs` with persistent authorization for API testing
+See the root `AGENTS.md` for the full guide.
 
-## Critical Debugging Commands
-- `npm run seed` from backend/ directory to reset test data
-- `npm run test:debug` for backend debugging with --inspect-brk
-- `npm run start:debug` runs NestJS with debug flag and watch mode
+## Debugging Environment
+- The JWT strategy (`backend/src/auth/strategies/jwt.strategy.ts`) logs headers and payloads to the console by design.
+- TypeORM query logging is on when `NODE_ENV=development`.
+- Swagger at `/api-docs` keeps authorization between reloads, which is useful for testing staff endpoints.
+
+## Commands
+- `pnpm seed` (backend) fills an empty database and is safe to re-run; it does not reset data.
+- `pnpm test:debug` runs Jest with `--inspect-brk`; `pnpm start:debug` runs NestJS in debug and watch mode.
+- `pnpm test:e2e` drops and rebuilds its own database (`E2E_DATABASE_URL`) every run.
 
 ## Database Debugging
-- TypeORM logging controlled by NODE_ENV environment variable
-- SSL settings affect connection troubleshooting (rejectUnauthorized: false)
-- Migration files hardcoded - check typeorm.config.ts lines 12-34 for exact paths
+- Connection errors against local Postgres are often TLS: set `DATABASE_SSL=false`.
+- Migrations are listed explicitly in `typeorm.config.ts`.
+- A booking stuck in `awaiting_payment` means its payment never settled; check the `payments` row and the logs for "review manually".
 
 ## Frontend Debugging
-- Admin panel session expiration triggers automatic logout (main.ts:19-30)
-- Norwegian error messages may hide underlying API errors (auth.ts:118-129)
-- `admin_token` localStorage key specifically used (not generic `token`)
+- A 401 on an admin page clears `admin_token` and redirects to `/admin/login` (`frontend/src/lib/api.ts`).
+- Norwegian fallback messages can hide the underlying API error; the backend's `message` is shown when it has one.
+- The fake payment provider declines phone numbers ending in `00000000`.
 
 ## Testing Debug
-- Jest runs from 'src' rootDir - affects module resolution
-- Coverage reports go to '../coverage' from src directory
-- Test files must be co-located with source files (.spec.ts suffix)
+- Backend Jest runs from `src` (`rootDir`); coverage goes to `backend/coverage`.
+- Coverage thresholds are 100%; a failing run may be a threshold, not a test.

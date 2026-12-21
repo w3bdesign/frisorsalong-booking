@@ -44,8 +44,10 @@ export class BookingsController {
     return this.bookingsService.getUpcomingCount();
   }
 
+  /** Staff-only "pay at the counter" walk-in. Customers book through POST /payments. */
   @Post("walk-in")
-  @UseGuards(ShopCodeGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard, ShopCodeGuard)
+  @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async createWalkIn(
     @Body(new ValidationPipe({ transform: true })) createWalkInBookingDto: CreateWalkInBookingDto,
     @Req() request: RequestWithShop
@@ -63,7 +65,7 @@ export class BookingsController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.CUSTOMER, UserRole.ADMIN)
+  @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async create(
     @Body(new ValidationPipe({ transform: true })) createBookingDto: CreateBookingDto
   ): Promise<BookingResponseDto> {
@@ -81,7 +83,7 @@ export class BookingsController {
 
   @Get("customer/:customerId")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.CUSTOMER, UserRole.ADMIN)
+  @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async findByCustomer(
     @Param("customerId", new ParseUUIDPipe()) customerId: string
   ): Promise<BookingResponseDto[]> {
@@ -101,7 +103,7 @@ export class BookingsController {
 
   @Get(":id")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.CUSTOMER, UserRole.EMPLOYEE, UserRole.ADMIN)
+  @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async findOne(
     @Param("id", new ParseUUIDPipe()) id: string
   ): Promise<BookingResponseDto> {
@@ -111,7 +113,7 @@ export class BookingsController {
 
   @Put(":id")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.CUSTOMER, UserRole.EMPLOYEE, UserRole.ADMIN)
+  @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async update(
     @Param("id", new ParseUUIDPipe()) id: string,
     @Body(new ValidationPipe({ transform: true })) updateBookingDto: UpdateBookingDto
@@ -122,7 +124,7 @@ export class BookingsController {
 
   @Put(":id/cancel")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.CUSTOMER, UserRole.EMPLOYEE, UserRole.ADMIN)
+  @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async cancel(
     @Param("id", new ParseUUIDPipe()) id: string
   ): Promise<BookingResponseDto> {

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Order } from './entities/order.entity';
@@ -19,11 +19,22 @@ export class OrdersService {
   async createFromBooking(bookingId: string): Promise<Order> {
     const booking = await this.bookingRepository.findOne({
       where: { id: bookingId },
-      relations: ['customer', 'employee', 'service'],
+      relations: { customer: true, employee: true, service: true },
     });
 
     if (!booking) {
       throw new NotFoundException(`Booking #${bookingId} not found`);
+    }
+
+    // Only a booking that is in the queue can be completed; an unpaid, cancelled
+    // or already completed booking must not turn into revenue.
+    if (
+      booking.status !== BookingStatus.PENDING &&
+      booking.status !== BookingStatus.CONFIRMED
+    ) {
+      throw new BadRequestException(
+        `Booking #${bookingId} cannot be completed from status "${booking.status}"`,
+      );
     }
 
     // Update booking status to completed
@@ -43,13 +54,7 @@ export class OrdersService {
 
   async findAll(): Promise<Order[]> {
     const orders: Order[] = await this.orderRepository.find({
-      relations: [
-        'booking',
-        'booking.customer',
-        'booking.employee',
-        'booking.employee.user',
-        'booking.service',
-      ],
+      relations: { booking: { customer: true, employee: { user: true }, service: true } },
       order: { completedAt: 'DESC' },
     });
     return orders;
@@ -67,13 +72,7 @@ export class OrdersService {
           },
         },
       },
-      relations: [
-        'booking',
-        'booking.customer',
-        'booking.employee',
-        'booking.employee.user',
-        'booking.service',
-      ],
+      relations: { booking: { customer: true, employee: { user: true }, service: true } },
       order: { completedAt: 'DESC' },
     });
     return orders;
@@ -82,13 +81,7 @@ export class OrdersService {
   async findOne(id: string): Promise<Order> {
     const order = await this.orderRepository.findOne({
       where: { id },
-      relations: [
-        'booking',
-        'booking.customer',
-        'booking.employee',
-        'booking.employee.user',
-        'booking.service',
-      ],
+      relations: { booking: { customer: true, employee: { user: true }, service: true } },
     });
 
     if (!order) {
@@ -111,13 +104,7 @@ export class OrdersService {
           },
         },
       },
-      relations: [
-        'booking',
-        'booking.customer',
-        'booking.employee',
-        'booking.employee.user',
-        'booking.service',
-      ],
+      relations: { booking: { customer: true, employee: { user: true }, service: true } },
     });
 
     if (!order) {

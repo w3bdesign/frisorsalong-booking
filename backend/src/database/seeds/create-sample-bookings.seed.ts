@@ -25,7 +25,8 @@ const STATUS_WEIGHTS: StatusWeight[] = [
 ];
 
 function pickWeightedStatus(weights: StatusWeight[], bookingIndex: number): BookingStatus {
-  const randomWeight = Math.random();
+  // eslint-disable-next-line sonarjs/pseudo-random -- picks demo data, not security-sensitive
+  const randomWeight = Math.random(); // NOSONAR
   let cumulativeWeight = 0;
   const selected = weights.find(sw => {
     cumulativeWeight += sw.weight;
@@ -59,7 +60,7 @@ async function createCustomers(
   }
 
   try {
-    return await userRepository.save(customerData) as User[];
+    return await userRepository.save(customerData);
   } catch (error) {
     console.error('Error creating sample customers:', error);
     throw new Error('Failed to create sample customers');
@@ -81,7 +82,7 @@ function buildBooking(
   });
 
   const duration: number = typeof service.duration === 'number' ? service.duration : 60;
-  const endTime = new Date(startTime.getTime() + Number(duration) * 60 * 1000);
+  const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
 
   const booking: Partial<Booking> = {
     customer,
@@ -90,13 +91,13 @@ function buildBooking(
     startTime,
     endTime,
     status,
-    notes: faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.7 }) ?? undefined,
+    notes: faker.helpers.maybe(() => faker.lorem.sentence(), { probability: 0.7 }),
     totalPrice: service.price,
     reminderSent: startTime < now,
   };
 
   if (status === BookingStatus.CANCELLED) {
-    addCancellationDetails(booking, startTime as Date, now);
+    addCancellationDetails(booking, startTime, now);
   }
 
   return booking;
@@ -134,7 +135,7 @@ export const createSampleBookings = async (dataSource: DataSource): Promise<Stat
     console.log('Starting to create sample bookings...');
 
     const employee = await employeeRepository.findOne({
-      relations: ['user'],
+      relations: { user: true },
       where: { user: { email: process.env.EMPLOYEE_EMAIL } },
     });
 
@@ -143,7 +144,7 @@ export const createSampleBookings = async (dataSource: DataSource): Promise<Stat
     }
 
     const services: Service[] = await serviceRepository.find();
-    if (!services || services.length === 0) {
+    if (services.length === 0) {
       throw new Error("No services found. Please run initial data seed first.");
     }
 
@@ -156,22 +157,19 @@ export const createSampleBookings = async (dataSource: DataSource): Promise<Stat
     const bookings: Partial<Booking>[] = [];
 
     for (let i = 0; i < 20; i++) {
-      const service = faker.helpers.arrayElement(services) as Service | null;
-      const customer = faker.helpers.arrayElement(customers) as User | null;
+      const service = faker.helpers.arrayElement<Service | null>(services);
+      const customer = faker.helpers.arrayElement<User | null>(customers);
 
       if (!service || !customer) {
         throw new Error(`Failed to select service or customer for booking ${i + 1}`);
       }
 
-      bookings.push(buildBooking(customer, employee as Employee, service, now, i));
+      bookings.push(buildBooking(customer, employee, service, now, i));
     }
 
     console.log('Saving bookings to database...');
     const savedBookings: Booking[] = await bookingRepository.save(bookings);
 
-    if (!savedBookings || !Array.isArray(savedBookings)) {
-      throw new Error('Failed to save bookings - no bookings returned from save operation');
-    }
 
     const statusDistribution = computeStatusDistribution(savedBookings);
     console.log("Sample bookings created successfully");

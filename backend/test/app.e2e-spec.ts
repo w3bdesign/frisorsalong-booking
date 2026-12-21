@@ -1,25 +1,368 @@
-import { Test, TestingModule } from "@nestjs/testing";
-import { INestApplication } from "@nestjs/common";
-import * as request from "supertest";
-import { AppModule } from "./../src/app.module";
-import type { Server } from 'http';
+import { INestApplication, ValidationPipe } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import { createHmac, randomUUID } from "node:crypto";
+import type { Server } from "node:http";
+import request from "supertest";
+import { DataSource } from "typeorm";
 
-describe("AppController (e2e)", () => {
+/**
+ * End-to-end tests against a real PostgreSQL database.
+ *
+ * Uses E2E_DATABASE_URL (default: a local `frisor_e2e` database). The schema is
+ * dropped and rebuilt from the migrations on every run, so never point this at
+ * a database you care about.
+ */
+const E2E_DATABASE_URL = process.env.E2E_DATABASE_URL;
+if (!E2E_DATABASE_URL) {
+  throw new Error(
+    "Set E2E_DATABASE_URL, e.g. postgresql://frisor:<password>@localhost:5432/frisor_e2e (the database is dropped on every run).",
+  );
+}
+// Credentials are generated per run; nothing secret-looking lives in the code.
+const WEBHOOK_SECRET = randomUUID();
+const ADMIN = { email: "admin@e2e.test", password: `A1!${randomUUID()}` };
+const CUSTOMER_PASSWORD = `C1!${randomUUID()}`;
+
+Object.assign(process.env, {
+  NODE_ENV: "test",
+  DATABASE_URL: E2E_DATABASE_URL,
+  DATABASE_SSL: process.env.E2E_DATABASE_SSL ?? "false",
+  JWT_SECRET: randomUUID(),
+  PAYMENT_PROVIDER: "fake",
+  FAKE_PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET,
+  ADMIN_EMAIL: ADMIN.email,
+  ADMIN_PASSWORD: ADMIN.password,
+  EMPLOYEE_EMAIL: "employee@e2e.test",
+  EMPLOYEE_PASSWORD: `E1!${randomUUID()}`,
+  EMPLOYEE_PHONE: "+4712345678",
+});
+
+interface PaymentBody {
+  id: string;
+  status: string;
+  amount: number;
+  failureReason: string | null;
+  booking: { id: string; status: string; serviceName: string; firstName: string };
+}
+
+interface ServiceBody {
+  id: string;
+  name: string;
+  price: string;
+}
+
+describe("Frisørsalong API (e2e)", () => {
   let app: INestApplication;
+  let server: Server;
+  let dataSource: DataSource;
+  let service: ServiceBody;
 
-  beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+  beforeAll(async () => {
+    // Imported after the environment is set: these read process.env at load time.
+    const { default: migrationDataSource } = await import("../typeorm.config");
+    const { createAdminUser } = await import("../src/database/seeds/create-admin-user.seed");
+    const { createInitialData } = await import("../src/database/seeds/create-initial-data.seed");
+    const { createShopCode } = await import("../src/database/seeds/create-shop-code.seed");
+    const { AppModule } = await import("../src/app.module");
 
-    app = moduleFixture.createNestApplication();
+    await migrationDataSource.initialize();
+    await migrationDataSource.dropDatabase();
+    await migrationDataSource.runMigrations();
+    await createAdminUser(migrationDataSource);
+    await createShopCode(migrationDataSource);
+    await createInitialData(migrationDataSource);
+    await migrationDataSource.destroy();
+
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = moduleRef.createNestApplication({ rawBody: true });
+    app.setGlobalPrefix("api");
+    app.useGlobalPipes(
+      new ValidationPipe({ whitelist: true, transform: true, forbidNonWhitelisted: true }),
+    );
     await app.init();
+    server = app.getHttpServer() as Server;
+    dataSource = app.get(DataSource);
+
+    const services = await request(server).get("/api/services").expect(200);
+    service = (services.body as ServiceBody[])[0];
   });
 
-  it("/ (GET)", async () => {
-    await request(app.getHttpServer() as Server)
-      .get("/")
-      .expect(200)
-      .expect("Hello World!");
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const startPayment = (body: object, shopCode = "SHOP123") =>
+    request(server).post("/api/payments").set("x-shop-code", shopCode).send(body);
+
+  const sign = (body: string): string =>
+    createHmac("sha256", WEBHOOK_SECRET).update(body).digest("hex");
+
+  it("reports health", async () => {
+    await request(server).get("/api/health").expect(200, { status: "ok" });
+  });
+
+  it("reports readiness when the database answers", async () => {
+    const response = await request(server).get("/api/health/ready").expect(200);
+    expect((response.body as { status: string }).status).toBe("ok");
+  });
+
+  it("lists the seeded services", () => {
+    expect(service.name).toBeDefined();
+    expect(Number(service.price)).toBeGreaterThan(0);
+  });
+
+  describe("online walk-in payment", () => {
+    it("captures the payment, confirms the booking and adds it to the queue", async () => {
+      const response = await startPayment({
+        serviceId: service.id,
+        firstName: "Kari",
+        phoneNumber: "+47 912 34 567",
+      }).expect(201);
+      const payment = response.body as PaymentBody;
+
+      expect(payment.status).toBe("captured");
+      expect(payment.amount).toBe(Number(service.price));
+      expect(payment.booking).toMatchObject({ status: "confirmed", firstName: "Kari" });
+
+      const queue = await request(server).get("/api/bookings/upcoming/count").expect(200);
+      expect((queue.body as { customers: { firstName: string }[] }).customers).toEqual(
+        expect.arrayContaining([expect.objectContaining({ firstName: "Kari" })]),
+      );
+
+      const status = await request(server).get(`/api/payments/${payment.id}`).expect(200);
+      expect((status.body as PaymentBody).status).toBe("captured");
+    });
+
+    it("declines the test phone number and keeps the booking out of the queue", async () => {
+      const response = await startPayment({
+        serviceId: service.id,
+        firstName: "Declined",
+        phoneNumber: "00000000",
+      }).expect(201);
+      const payment = response.body as PaymentBody;
+
+      expect(payment.status).toBe("failed");
+      expect(payment.failureReason).toBeTruthy();
+      expect(payment.booking.status).toBe("cancelled");
+
+      const queue = await request(server).get("/api/bookings/upcoming/count").expect(200);
+      expect(JSON.stringify(queue.body)).not.toContain("Declined");
+    });
+
+    it("rejects a client-supplied amount", async () => {
+      await startPayment({ serviceId: service.id, firstName: "Per", amount: 1 }).expect(400);
+    });
+
+    it("requires a valid shop code", async () => {
+      await request(server)
+        .post("/api/payments")
+        .send({ serviceId: service.id, firstName: "Per" })
+        .expect(401);
+      await startPayment({ serviceId: service.id, firstName: "Per" }, "NOPE").expect(401);
+    });
+
+    it("returns 404 for an unknown payment and 400 for a malformed id", async () => {
+      await request(server)
+        .get("/api/payments/00000000-0000-4000-8000-000000000000")
+        .expect(404);
+      await request(server).get("/api/payments/not-a-uuid").expect(400);
+    });
+  });
+
+  describe("payment webhooks", () => {
+    it("rejects a bad signature and applies a signed refund once", async () => {
+      const started = await startPayment({ serviceId: service.id, firstName: "Refund" }).expect(201);
+      const paymentId = (started.body as PaymentBody).id;
+      const [{ provider_reference: providerReference }] = await dataSource.query<
+        [{ provider_reference: string }]
+      >(`SELECT provider_reference FROM payments WHERE id = $1`, [paymentId]);
+      const body = JSON.stringify({ providerReference, status: "refunded" });
+
+      await request(server)
+        .post("/api/payments/webhook/fake")
+        .set("content-type", "application/json")
+        .set("x-fake-signature", sign("something else"))
+        .send(body)
+        .expect(401);
+
+      for (let i = 0; i < 2; i++) {
+        await request(server)
+          .post("/api/payments/webhook/fake")
+          .set("content-type", "application/json")
+          .set("x-fake-signature", sign(body))
+          .send(body)
+          .expect(200, { received: true });
+      }
+
+      const status = await request(server).get(`/api/payments/${paymentId}`).expect(200);
+      expect((status.body as PaymentBody).status).toBe("refunded");
+      expect((status.body as PaymentBody).booking.status).toBe("cancelled");
+
+      const queue = await request(server).get("/api/bookings/upcoming/count").expect(200);
+      expect(JSON.stringify(queue.body)).not.toContain("Refund");
+    });
+
+    it("rejects a valid signature with junk appended", async () => {
+      const body = JSON.stringify({ providerReference: "fake_x", status: "refunded" });
+      await request(server)
+        .post("/api/payments/webhook/fake")
+        .set("content-type", "application/json")
+        .set("x-fake-signature", `${sign(body)}zz`)
+        .send(body)
+        .expect(401);
+    });
+
+    it("has no webhook for an unconfigured provider", async () => {
+      await request(server)
+        .post("/api/payments/webhook/stripe")
+        .set("content-type", "application/json")
+        .send("{}")
+        .expect(404);
+    });
+  });
+
+  describe("access control", () => {
+    it("never lets self-registration create an admin", async () => {
+      await request(server)
+        .post("/api/auth/register")
+        .send({
+          email: "mallory@e2e.test",
+          password: CUSTOMER_PASSWORD,
+          firstName: "Mallory",
+          lastName: "Admin",
+          role: "admin",
+        })
+        .expect(400);
+
+      const registered = await request(server)
+        .post("/api/auth/register")
+        .send({
+          email: "mallory@e2e.test",
+          password: CUSTOMER_PASSWORD,
+          firstName: "Mallory",
+          lastName: "Customer",
+        })
+        .expect(201);
+      expect((registered.body as { user: { role: string } }).user.role).toBe("customer");
+    });
+
+    it("does not let anyone join the queue without paying", async () => {
+      await request(server)
+        .post("/api/bookings/walk-in")
+        .set("x-shop-code", "SHOP123")
+        .send({ serviceId: service.id, firstName: "Freeloader" })
+        .expect(401);
+    });
+  });
+
+  describe("staff", () => {
+    let token: string;
+
+    beforeAll(async () => {
+      const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
+      token = (login.body as { token: string }).token;
+    });
+
+    it("rejects a wrong password", async () => {
+      await request(server)
+        .post("/api/auth/login")
+        .send({ email: ADMIN.email, password: `${ADMIN.password}-wrong` })
+        .expect(401);
+    });
+
+    it("lets an admin see a booking's payment, and nobody else", async () => {
+      const started = await startPayment({ serviceId: service.id, firstName: "Staff" }).expect(201);
+      const bookingId = (started.body as PaymentBody).booking.id;
+
+      await request(server).get(`/api/payments/booking/${bookingId}`).expect(401);
+      const response = await request(server)
+        .get(`/api/payments/booking/${bookingId}`)
+        .set("Authorization", `Bearer ${token}`)
+        .expect(200);
+      expect((response.body as PaymentBody).status).toBe("captured");
+    });
+
+    it("lists upcoming bookings for staff only", async () => {
+      await request(server).get("/api/bookings/upcoming").expect(401);
+      await request(server)
+        .get("/api/bookings/upcoming")
+        .set("Authorization", `Bearer ${token}`)
+        .expect(200);
+    });
+  });
+
+  describe("idempotent payment start", () => {
+    const body = () => ({ serviceId: service.id, firstName: "Idem", phoneNumber: "+47 400 00 001" });
+    const startWithKey = (key: string, payload: object = body()) =>
+      startPayment(payload).set("Idempotency-Key", key);
+
+    it("returns the same payment for a repeated key and creates one booking", async () => {
+      const first = await startWithKey("e2e-key-1").expect(201);
+      const second = await startWithKey("e2e-key-1").expect(201);
+      expect((second.body as PaymentBody).id).toBe((first.body as PaymentBody).id);
+
+      const [{ count }] = await dataSource.query<[{ count: string }]>(
+        `SELECT COUNT(*) AS count FROM payments WHERE idempotency_key = $1`,
+        ["e2e-key-1"],
+      );
+      expect(Number(count)).toBe(1);
+    });
+
+    it("answers concurrent requests with one key with one payment", async () => {
+      const responses = await Promise.all([1, 2, 3].map(() => startWithKey("e2e-key-race")));
+      const ids = new Set(responses.map((r) => (r.body as PaymentBody).id));
+      expect(responses.map((r) => r.status)).toEqual([201, 201, 201]);
+      expect(ids.size).toBe(1);
+
+      const [{ count }] = await dataSource.query<[{ count: string }]>(
+        `SELECT COUNT(*) AS count FROM bookings b JOIN users u ON u.id = b.customer_id WHERE u."phoneNumber" = $1`,
+        ["+47 400 00 001"],
+      );
+      // one booking from the first test, one from this one: no orphans from the losers
+      expect(Number(count)).toBe(2);
+    });
+
+    it("rejects a reused key with different details", async () => {
+      await startWithKey("e2e-key-1", { ...body(), firstName: "Other" }).expect(422);
+    });
+  });
+
+  describe("concurrent scheduling", () => {
+    it("lets only one of two simultaneous bookings take a slot", async () => {
+      const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
+      const token = (login.body as { token: string }).token;
+      const [{ id: employeeId }] = await dataSource.query<[{ id: string }]>(
+        `SELECT id FROM employees LIMIT 1`,
+      );
+      const [{ id: customerId }] = await dataSource.query<[{ id: string }]>(
+        `SELECT id FROM users WHERE email = $1`,
+        [ADMIN.email],
+      );
+      // Next Monday 10:00 local time, inside the seeded working hours
+      const start = new Date();
+      start.setDate(start.getDate() + ((8 - start.getDay()) % 7 || 7));
+      start.setHours(10, 0, 0, 0);
+      const book = () =>
+        request(server)
+          .post("/api/bookings")
+          .set("Authorization", `Bearer ${token}`)
+          .send({ customerId, employeeId, serviceId: service.id, startTime: start.toISOString() });
+
+      const statuses = (await Promise.all([book(), book()])).map((r) => r.status).sort((a, b) => a - b);
+      expect(statuses).toEqual([201, 400]);
+    });
+  });
+
+  // Last: it uses up this IP's registration allowance.
+  describe("rate limiting", () => {
+    it("answers 429 with a Norwegian message after too many registrations", async () => {
+      let limited: request.Response | undefined;
+      for (let i = 0; i < 12 && !limited; i++) {
+        const response = await request(server).post("/api/auth/register").send({});
+        if (response.status === 429) limited = response;
+      }
+      expect(limited).toBeDefined();
+      expect((limited?.body as { message: string }).message).toContain("For mange");
+    });
   });
 });

@@ -1,54 +1,58 @@
-version: '3.8'
-
+# Full local stack: Postgres, the NestJS API and the Vue app behind nginx.
+#   docker compose up --build                     -> http://localhost:8080
+#   docker compose run --rm backend pnpm seed     -> demo data and logins
+# Secrets have no defaults: copy .env.example to .env and fill it in first.
 services:
-  backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: backend-builder
-    environment:
-      - NODE_ENV=production
-      - PORT=3000
-      - DATABASE_URL=${DATABASE_URL}
-      - JWT_SECRET=${JWT_SECRET}
-      - JWT_EXPIRATION=${JWT_EXPIRATION}
-      - REDIS_HOST=${REDIS_HOST}
-      - REDIS_PORT=${REDIS_PORT}
-      - CACHE_TTL=${CACHE_TTL}
-    ports:
-      - "3000:3000"
-    depends_on:
-      - db
-      - redis
-
-  frontend:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: frontend-builder
-    environment:
-      - NODE_ENV=production
-      - VITE_API_URL=${VITE_API_URL}
-    ports:
-      - "5173:5173"
-    depends_on:
-      - backend
-
   db:
     image: postgres:18
     environment:
-      - POSTGRES_USER=${POSTGRES_USER}
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
-      - POSTGRES_DB=${POSTGRES_DB}
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-frisor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-frisor}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
 
-  redis:
-    image: redis:8
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-frisor}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-frisor}
+      DATABASE_SSL: "false"
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-1h}
+      PAYMENT_PROVIDER: fake
+      # The image runs with NODE_ENV=production, so the fake provider must be allowed explicitly.
+      PAYMENT_ALLOW_FAKE: "true"
+      FAKE_PAYMENT_WEBHOOK_SECRET: ${FAKE_PAYMENT_WEBHOOK_SECRET:?Set FAKE_PAYMENT_WEBHOOK_SECRET in .env}
+      PUBLIC_APP_URL: http://localhost:8080
+      # nginx is the one proxy in front of the API; rate limits use the real client IP.
+      TRUST_PROXY: "1"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@frisorsalong-booking.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      EMPLOYEE_EMAIL: ${EMPLOYEE_EMAIL:-employee@frisorsalong-booking.local}
+      EMPLOYEE_PASSWORD: ${EMPLOYEE_PASSWORD:?Set EMPLOYEE_PASSWORD in .env}
+      EMPLOYEE_PHONE: ${EMPLOYEE_PHONE:-+4712345678}
     ports:
-      - "6379:6379"
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
 
 volumes:
   postgres_data:

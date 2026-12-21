@@ -1,41 +1,40 @@
 coverage:
   precision: 2
   round: down
-  range: "70...100"
+  range: "90...100"
   status:
     project:
       backend:
-        target: 75%
+        target: 100%
         threshold: 1%
         paths:
           - "backend/src"
-      frontend-customer:
-        target: 75%
+      frontend:
+        target: 100%
         threshold: 1%
         paths:
-          - "frontend/customer/src"
+          - "frontend/src"
     patch:
       backend:
-        target: 75%
+        target: 100%
         paths:
           - "backend/src"
-      frontend-customer:
-        target: 75%
+      frontend:
+        target: 100%
         paths:
-          - "frontend/customer/src"
+          - "frontend/src"
 
 flags:
   backend:
     paths:
       - backend/src
     carryforward: true
-  frontend-customer:
+  frontend:
     paths:
-      - frontend/customer/src
+      - frontend/src
     carryforward: true
 
 ignore:
-  - "frontend/admin/**/*"
   - "backend/node_modules/**/*"
   - "backend/dist/**/*"
   - "backend/test/**/*"
@@ -43,9 +42,9 @@ ignore:
   - "backend/**/*.spec.ts"
   - "backend/**/*.test.ts"
   - "backend/src/config/**/*"
-  - "frontend/customer/node_modules/**/*"
-  - "frontend/customer/dist/**/*"
-  - "frontend/customer/coverage/**/*"
+  - "frontend/node_modules/**/*"
+  - "frontend/dist/**/*"
+  - "frontend/coverage/**/*"
 
 comment:
   layout: "reach, diff, flags, files"

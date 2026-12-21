@@ -9,29 +9,29 @@ import {
 @Entity("shop_codes")
 export class ShopCode {
   @PrimaryGeneratedColumn("uuid")
-  id: string;
+  id!: string;
 
   @Column({ unique: true })
-  code: string;
+  code!: string;
 
   @Column({ name: "shop_name" })
-  shopName: string;
+  shopName!: string;
 
   @Column({ default: true, name: "is_active" })
-  isActive: boolean;
+  isActive!: boolean;
 
   @Column({ type: "int", default: 100, name: "daily_booking_limit" })
-  dailyBookingLimit: number;
+  dailyBookingLimit!: number;
 
   @Column({ type: "timestamp", nullable: true, name: "last_booking_time" })
-  lastBookingTime: Date;
+  lastBookingTime!: Date | null;
 
   @Column({ type: "int", default: 0, name: "today_booking_count" })
-  todayBookingCount: number;
+  todayBookingCount!: number;
 
   @CreateDateColumn({ name: "created_at" })
-  createdAt: Date;
+  createdAt!: Date;
 
   @UpdateDateColumn({ name: "updated_at" })
-  updatedAt: Date;
+  updatedAt!: Date;
 }

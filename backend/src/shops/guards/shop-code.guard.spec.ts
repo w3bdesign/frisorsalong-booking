@@ -5,7 +5,7 @@ import { Test } from '@nestjs/testing';
 import { ShopCode } from '../entities/shop-code.entity';
 
 // Helper functions to reduce nesting
-const createMockContext = (headers: Record<string, string> = {}): ExecutionContext => ({
+const createMockContext = (headers: Record<string, string | string[]> = {}): ExecutionContext => ({
   switchToHttp: () => ({
     getRequest: () => ({
       headers,
@@ -91,5 +91,40 @@ describe('ShopCodeGuard', () => {
       .toBeInstanceOf(UnauthorizedException);
     
     expect(mockValidateShopCode).toHaveBeenCalledWith('INVALID');
+  });
+
+  test('uses the first value when the shop code header is repeated', async () => {
+    const mockShopCode = createMockShopCode();
+    mockValidateShopCode.mockResolvedValue(mockShopCode);
+
+    const result = await guard.canActivate(
+      createMockContext({ 'x-shop-code': ['FIRST', 'SECOND'] }),
+    );
+
+    expect(result).toBe(true);
+    expect(mockValidateShopCode).toHaveBeenCalledWith('FIRST');
+  });
+
+  test('attaches the validated shop to the request', async () => {
+    const mockShopCode = createMockShopCode();
+    mockValidateShopCode.mockResolvedValue(mockShopCode);
+    const request: { headers: Record<string, string>; shop?: ShopCode } = {
+      headers: { 'x-shop-code': 'TEST123' },
+    };
+    const context = {
+      switchToHttp: () => ({ getRequest: () => request }),
+    } as ExecutionContext;
+
+    await guard.canActivate(context);
+
+    expect(request.shop).toBe(mockShopCode);
+  });
+
+  test('uses a generic message when validation fails with a non-Error value', async () => {
+    mockValidateShopCode.mockRejectedValue('rate limited');
+
+    await expect(
+      guard.canActivate(createMockContext({ 'x-shop-code': 'TEST123' })),
+    ).rejects.toThrow(new UnauthorizedException('Invalid shop code'));
   });
 });

@@ -1,3 +1,4 @@
+import { getMetadataArgsStorage } from 'typeorm';
 import { Employee } from './employee.entity';
 import { User } from '../../users/entities/user.entity';
 import { Service } from '../../services/entities/service.entity';
@@ -62,5 +63,35 @@ describe('Employee Entity', () => {
     expect(employee.availability).toBeUndefined();
     employee.availability = {};
     expect(employee.availability).toEqual({});
+  });
+
+  describe('relation metadata', () => {
+    const findRelation = (propertyName: string) => {
+      const relation = getMetadataArgsStorage().relations.find(
+        (r) => r.target === Employee && r.propertyName === propertyName,
+      );
+      if (!relation || typeof relation.type !== 'function') {
+        throw new Error(`No relation ${propertyName} on Employee`);
+      }
+      return relation;
+    };
+
+    it('links each employee to exactly one user', () => {
+      const relation = findRelation('user');
+      expect(relation.relationType).toBe('one-to-one');
+      expect(relation.options.nullable).toBe(false);
+      expect((relation.type as () => unknown)()).toBe(User);
+    });
+
+    it('links employees to the services they offer through employee_services', () => {
+      const relation = findRelation('services');
+      expect(relation.relationType).toBe('many-to-many');
+      expect((relation.type as () => unknown)()).toBe(Service);
+
+      const joinTable = getMetadataArgsStorage().joinTables.find(
+        (j) => j.target === Employee && j.propertyName === 'services',
+      );
+      expect(joinTable?.name).toBe('employee_services');
+    });
   });
 });
