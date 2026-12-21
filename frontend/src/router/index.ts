@@ -26,6 +26,11 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/features/customer/views/QueueTicketView.vue'),
       },
       {
+        path: 'personvern',
+        name: 'privacy',
+        component: () => import('@/features/customer/views/PrivacyView.vue'),
+      },
+      {
         // Where redirect-based payment providers send the customer back.
         path: 'payment/return',
         name: 'payment-return',

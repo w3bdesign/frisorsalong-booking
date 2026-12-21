@@ -10,6 +10,7 @@ import BookingForm from '@/features/customer/components/BookingForm.vue'
 import PaymentForm from '@/features/customer/components/PaymentForm.vue'
 import PaymentReturnView from '@/features/customer/views/PaymentReturnView.vue'
 import QueueTicketView from '@/features/customer/views/QueueTicketView.vue'
+import PrivacyView from '@/features/customer/views/PrivacyView.vue'
 import TVDisplayView from '@/features/customer/views/TVDisplayView.vue'
 import LoginView from '@/features/admin/views/LoginView.vue'
 import DashboardView from '@/features/admin/views/DashboardView.vue'
@@ -56,6 +57,7 @@ describe('router', () => {
     ['payment', PaymentForm],
     ['payment-return', PaymentReturnView],
     ['queue-ticket', QueueTicketView],
+    ['privacy', PrivacyView],
     ['tv-display', TVDisplayView],
     ['admin-login', LoginView],
     ['admin-dashboard', DashboardView],
@@ -83,6 +85,7 @@ describe('router', () => {
     expect(router.resolve('/booking').name).toBe('booking')
     expect(router.resolve('/payment/return').name).toBe('payment-return')
     expect(router.resolve('/tv-display').name).toBe('tv-display')
+    expect(router.resolve('/personvern').name).toBe('privacy')
     expect(router.resolve('/admin/employees').meta).toMatchObject({ admin: true, requiresAdmin: true })
   })
 

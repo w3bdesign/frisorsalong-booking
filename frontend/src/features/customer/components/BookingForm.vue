@@ -41,7 +41,7 @@
               <p class="text-gray-600 mt-1">{{ displayStore.waitingCount ?? 0 }} personer venter</p>
             </div>
             <div class="text-sm text-gray-500">
-              {{ displayStore.activeEmployees.length }} frisører på jobb
+              {{ staffOnDuty(displayStore.activeEmployees.length) }}
             </div>
           </div>
         </div>
@@ -74,8 +74,13 @@
             autocomplete="tel"
             v-model="phoneNumber"
             placeholder="+47 XXX XX XXX"
+            aria-describedby="booking-privacy"
             class="input text-lg"
           />
+          <p id="booking-privacy" class="mt-2 text-sm text-gray-600">
+            Vi bruker navnet og nummeret bare til køen. Etter 30 dager slettes de.
+            <router-link to="/personvern" class="text-primary-700 underline">Les mer om personvern</router-link>
+          </p>
         </div>
       </div>
 
@@ -93,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import { staffOnDuty } from '../format'
 import { ref, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'

@@ -98,7 +98,7 @@
                   class="w-2.5 h-2.5 shrink-0 rounded-full"
                   :class="store.hasAvailableSlot ? 'bg-[#c2ff00]' : 'bg-red-500'"
                 ></div>
-                <span class="text-lg">{{ store.activeEmployees.length }} frisører på jobb</span>
+                <span class="text-lg">{{ staffOnDuty(store.activeEmployees.length) }}</span>
               </div>
               <div class="flex flex-wrap gap-3">
                 <div
@@ -132,7 +132,7 @@
 <script setup lang="ts">
 import { useDisplayStore } from '../stores/display'
 import { onMounted, onUnmounted } from 'vue'
-import { formatClock } from '../format'
+import { formatClock, staffOnDuty } from '../format'
 
 const store = useDisplayStore()
 

@@ -196,7 +196,7 @@ describe('BookingForm', () => {
 
     expect(wrapper.text()).toContain('25 minutter')
     expect(wrapper.text()).toContain('0 personer venter')
-    expect(wrapper.text()).toContain('1 frisører på jobb')
+    expect(wrapper.text()).toContain('1 frisør på jobb')
   })
 
   it('shows zero minutes while the wait is unknown', () => {

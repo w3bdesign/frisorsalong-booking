@@ -19,6 +19,12 @@
   <main class="px-4 pb-16">
     <router-view />
   </main>
+
+  <footer class="border-t border-gray-200 px-4 py-6 text-center">
+    <router-link to="/personvern" class="text-gray-600 underline hover:text-primary-600">
+      Personvern
+    </router-link>
+  </footer>
 </template>
 
 <script setup lang="ts">
