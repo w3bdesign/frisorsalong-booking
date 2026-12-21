@@ -78,11 +78,9 @@
       </div>
 
       <!-- Desktop and iPad landscape: table -->
-      <div
+      <section
         class="hidden lg:block overflow-x-auto rounded-lg bg-white shadow-sm ring-1 ring-black/5"
-        role="region"
         aria-labelledby="active-bookings-title"
-        tabindex="0"
       >
               <table class="min-w-full divide-y divide-gray-300">
                 <thead class="bg-gray-50">
@@ -135,9 +133,8 @@
                     <td
                       colspan="6"
                       class="px-3 py-4 text-sm text-red-700 text-center"
-                      role="alert"
                     >
-                      {{ bookingStore.error }}
+                      <span role="alert">{{ bookingStore.error }}</span>
                     </td>
                   </tr>
                   <tr v-else-if="!bookingStore.bookings.length">
@@ -193,7 +190,7 @@
                   </tr>
                 </tbody>
               </table>
-      </div>
+      </section>
     </div>
 
     <!-- Edit Modal -->

@@ -93,7 +93,7 @@ describe('BookingEditModal', () => {
 
   it('is a labelled modal dialog with labelled fields that closes on Escape', () => {
     const wrapper = mount(BookingEditModal, { props: { isOpen: true, booking: booking() } })
-    const dialog = wrapper.find('[role="dialog"]')
+    const dialog = wrapper.find('dialog')
 
     expect(dialog.attributes('aria-modal')).toBe('true')
     expect(wrapper.find(`#${dialog.attributes('aria-labelledby')}`).text()).toBe('Rediger bestilling')

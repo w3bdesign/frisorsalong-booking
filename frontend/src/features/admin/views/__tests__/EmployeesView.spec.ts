@@ -383,8 +383,9 @@ describe('EmployeesView', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
       await flushPromises()
     }
-    const expectLabelledModal = (role: string, title: string) => {
-      const dialog = wrapper.find(`[role="${role}"]`)
+    const expectLabelledModal = (selector: string, title: string) => {
+      const dialog = wrapper.find(selector)
+      expect((dialog.element as HTMLDialogElement).open).toBe(true)
       expect(dialog.attributes('aria-modal')).toBe('true')
       expect(wrapper.find(`#${dialog.attributes('aria-labelledby')}`).text()).toBe(title)
     }
@@ -398,15 +399,15 @@ describe('EmployeesView', () => {
     expect(wrapper.find('form').exists()).toBe(false)
 
     await button(wrapper, 'Slett').trigger('click')
-    expectLabelledModal('alertdialog', 'Bekreft sletting')
+    expectLabelledModal('dialog[role="alertdialog"]', 'Bekreft sletting')
     await escape()
-    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.find('dialog').exists()).toBe(false)
 
     await button(wrapper, 'Tilbakestill passord').trigger('click')
     await flushPromises()
     expectLabelledModal('dialog', 'Nytt passord generert')
     await escape()
-    expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+    expect(wrapper.find('dialog').exists()).toBe(false)
     expect(wrapper.find('.fixed.top-4').text()).toContain('Passord tilbakestilt')
     wrapper.unmount()
   })
@@ -415,6 +416,6 @@ describe('EmployeesView', () => {
     const { wrapper } = mountView()
 
     expect(button(wrapper, 'Slett', 1).attributes('aria-label')).toBe('Slett Kari Nordmann')
-    expect(wrapper.find('[role="region"]').attributes('aria-label')).toBe('Ansatte')
+    expect(wrapper.find('section').attributes('aria-label')).toBe('Ansatte')
   })
 })

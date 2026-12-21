@@ -201,6 +201,27 @@ describe("BookingsService", () => {
       );
     });
 
+    it("gives walk-ins created in the same millisecond different emails", async () => {
+      jest.spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+      mockUserRepository.save.mockResolvedValue(mockCustomer);
+      mockServicesService.findOne.mockResolvedValue(mockService);
+      mockEmployeesService.findAll.mockResolvedValue([mockEmployee]);
+      mockBookingRepository.count.mockResolvedValue(0);
+      mockBookingRepository.create.mockReturnValue({ id: "booking1" });
+      mockBookingRepository.save.mockResolvedValue({ id: "booking1" });
+      mockUserRepository.create.mockClear();
+
+      await service.createWalkIn(createWalkInDto, mockShop);
+      await service.createWalkIn(createWalkInDto, mockShop);
+
+      const emails = mockUserRepository.create.mock.calls.map(
+        ([user]) => (user as { email: string }).email
+      );
+      expect(emails).toHaveLength(2);
+      expect(emails[0]).not.toBe(emails[1]);
+      jest.restoreAllMocks();
+    });
+
     it("should use the given status for the online payment flow", async () => {
       mockUserRepository.save.mockResolvedValue(mockCustomer);
       mockServicesService.findOne.mockResolvedValue(mockService);

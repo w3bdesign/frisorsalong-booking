@@ -1,7 +1,7 @@
 <template>
   <!-- Chart.js needs a sized, relative parent when maintainAspectRatio is off. -->
-  <div class="relative h-64 bg-white rounded-lg sm:h-80" role="img" :aria-label="chartTitle">
-    <canvas ref="chartRef" aria-hidden="true"></canvas>
+  <div class="relative h-64 bg-white rounded-lg sm:h-80">
+    <canvas ref="chartRef" role="img" :aria-label="chartTitle"></canvas>
   </div>
 </template>
 

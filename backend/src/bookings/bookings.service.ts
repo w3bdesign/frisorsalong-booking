@@ -20,7 +20,7 @@ import { ShopCode } from "../shops/entities/shop-code.entity";
 import { UsersService } from "../users/users.service";
 import { User, UserRole } from "../users/entities/user.entity";
 import { lockEmployeeSchedule } from "./employee-schedule-lock";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 @Injectable()
 export class BookingsService {
@@ -87,7 +87,8 @@ export class BookingsService {
       users.create({
         firstName,
         lastName: "Walk-in",
-        email: `walkin_${Date.now()}@temp.com`,
+        // Unique per walk-in: concurrent payments in the same millisecond must not collide.
+        email: `walkin_${randomUUID()}@temp.com`,
         // Walk-ins never log in; an unguessable random password keeps the account closed.
         password: randomBytes(24).toString("base64url"),
         phoneNumber,

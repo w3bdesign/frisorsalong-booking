@@ -25,7 +25,7 @@
         class="w-full btn-primary text-lg py-6"
         data-test="pay"
       >
-        <span v-if="isProcessing" class="flex items-center justify-center" role="status">
+        <output v-if="isProcessing" class="flex items-center justify-center">
           <svg
             class="animate-spin h-5 w-5 mr-3"
             xmlns="http://www.w3.org/2000/svg"
@@ -41,7 +41,7 @@
             />
           </svg>
           Behandler betaling...
-        </span>
+        </output>
         <span v-else>Betal nå</span>
       </button>
 

@@ -134,8 +134,8 @@ describe('OrdersChart', () => {
   it('exposes the chart as an image named by its title', () => {
     const wrapper = mount(OrdersChart, { props: { orders: [] } })
 
-    const figure = wrapper.find('[role="img"]')
-    expect(figure.attributes('aria-label')).toBe('Omsetning per time')
-    expect(wrapper.find('canvas').attributes('aria-hidden')).toBe('true')
+    const canvas = wrapper.find('canvas')
+    expect(canvas.attributes('role')).toBe('img')
+    expect(canvas.attributes('aria-label')).toBe('Omsetning per time')
   })
 })

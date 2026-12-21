@@ -11,7 +11,7 @@
     </div>
 
     <!-- Toast Notification (the live region stays mounted so screen readers announce new messages) -->
-    <div role="status" aria-live="polite">
+    <output>
       <div
         v-if="showToast"
         class="fixed top-4 right-4 left-4 sm:left-auto bg-green-100 border border-green-400 text-green-800 px-4 py-3 rounded-sm z-60 flex items-center shadow-lg"
@@ -19,7 +19,7 @@
         <span class="mr-2" aria-hidden="true">✓</span>
         <p>{{ toastMessage }}</p>
       </div>
-    </div>
+    </output>
 
     <!-- Loading and error states replace the table only before the first load:
          actions such as "Tilbakestill passord" also set them, and swapping the
@@ -32,12 +32,10 @@
     </div>
 
     <!-- Employees Table: scrolls inside its card on narrow screens -->
-    <div
+    <section
       v-else
       class="bg-white rounded-lg shadow-sm overflow-x-auto"
-      role="region"
       aria-label="Ansatte"
-      tabindex="0"
     >
       <table class="min-w-full divide-y divide-gray-200">
         <thead class="bg-gray-50">
@@ -107,17 +105,17 @@
           </tr>
         </tbody>
       </table>
-    </div>
+    </section>
 
     <!-- Add/Edit Employee Modal -->
     <div v-if="showAddModal || showEditModal" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gray-900/50 p-4">
-      <div
+      <dialog
+        open
         ref="formPanel"
-        role="dialog"
         aria-modal="true"
         aria-labelledby="employee-form-title"
         tabindex="-1"
-        class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl focus:outline-hidden sm:p-6"
+        class="relative w-full max-w-md rounded-lg bg-white p-4 shadow-xl focus:outline-hidden sm:p-6"
       >
         <h2 id="employee-form-title" class="text-xl font-bold text-gray-900 mb-4">
           {{ showEditModal ? 'Rediger ansatt' : 'Legg til ny ansatt' }}
@@ -206,19 +204,20 @@
             </BaseButton>
           </div>
         </form>
-      </div>
+      </dialog>
     </div>
 
     <!-- Delete Confirmation Modal -->
     <div v-if="showDeleteModal" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gray-900/50 p-4">
-      <div
+      <dialog
+        open
         ref="deletePanel"
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="employee-delete-title"
         aria-describedby="employee-delete-description"
         tabindex="-1"
-        class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl focus:outline-hidden sm:p-6"
+        class="relative w-full max-w-md rounded-lg bg-white p-4 shadow-xl focus:outline-hidden sm:p-6"
       >
         <h2 id="employee-delete-title" class="text-xl font-bold text-gray-900 mb-4">Bekreft sletting</h2>
         <p id="employee-delete-description" class="text-gray-700">Er du sikker på at du vil slette denne ansatte?</p>
@@ -236,18 +235,18 @@
             Slett
           </BaseButton>
         </div>
-      </div>
+      </dialog>
     </div>
 
     <!-- Password Modal -->
     <div v-if="showPasswordModal" class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-gray-900/50 p-4">
-      <div
+      <dialog
+        open
         ref="passwordPanel"
-        role="dialog"
         aria-modal="true"
         aria-labelledby="employee-password-title"
         tabindex="-1"
-        class="w-full max-w-md rounded-lg bg-white p-4 shadow-xl focus:outline-hidden sm:p-6"
+        class="relative w-full max-w-md rounded-lg bg-white p-4 shadow-xl focus:outline-hidden sm:p-6"
       >
         <div class="flex items-center mb-4">
           <div class="bg-green-100 rounded-full p-2 mr-3 shrink-0" aria-hidden="true">
@@ -284,9 +283,9 @@
               </svg>
             </BaseButton>
           </div>
-          <p role="status" class="text-green-800 text-sm mt-2 text-center">
+          <output class="block text-green-800 text-sm mt-2 text-center">
             <template v-if="showCopiedMessage">Passord kopiert!</template>
-          </p>
+          </output>
         </div>
 
         <div class="mt-6 flex justify-end">
@@ -297,7 +296,7 @@
             OK
           </BaseButton>
         </div>
-      </div>
+      </dialog>
     </div>
   </div>
 </template>

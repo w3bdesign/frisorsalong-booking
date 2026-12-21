@@ -166,7 +166,7 @@ describe('BookingDetailsModal', () => {
 
   it('is a labelled modal dialog that closes on Escape', () => {
     const wrapper = mountModal({ isOpen: true, booking: booking() })
-    const dialog = wrapper.find('[role="dialog"]')
+    const dialog = wrapper.find('dialog')
 
     expect(dialog.attributes('aria-modal')).toBe('true')
     expect(wrapper.find(`#${dialog.attributes('aria-labelledby')}`).text()).toBe('Bestillingsdetaljer')

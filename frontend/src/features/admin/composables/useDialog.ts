@@ -50,14 +50,14 @@ const FOCUSABLE = [
 /** Keeps Tab focus inside the panel: wraps from the last control to the first and back. */
 function trapTab(event: KeyboardEvent, panel: HTMLElement): void {
   const focusable = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE))
-  if (focusable.length === 0) {
+  const first = focusable.at(0)
+  const last = focusable.at(-1)
+  if (first === undefined || last === undefined) {
     event.preventDefault()
     panel.focus()
     return
   }
 
-  const first = focusable[0]
-  const last = focusable[focusable.length - 1]
   const active = document.activeElement
 
   const wrapsBackward = event.shiftKey && (active === first || active === panel)

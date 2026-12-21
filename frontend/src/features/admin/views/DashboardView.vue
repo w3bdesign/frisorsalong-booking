@@ -68,15 +68,14 @@
           </div>
         </div>
 
-        <div class="overflow-x-auto" role="region" aria-labelledby="recent-bookings-title" tabindex="0">
-          <div
+        <section class="overflow-x-auto" aria-labelledby="recent-bookings-title">
+          <output
             v-if="bookingStore.isLoading"
-            class="p-6 text-center text-gray-600"
+            class="block p-6 text-center text-gray-600"
             data-test="loading-state"
-            role="status"
           >
             Laster bestillinger...
-          </div>
+          </output>
           <div
             v-else-if="bookingStore.error"
             class="p-6 text-center text-red-700" role="alert"
@@ -185,7 +184,7 @@
               </tr>
             </tbody>
           </table>
-        </div>
+        </section>
       </section>
     </div>
 

@@ -2,9 +2,9 @@
   <div v-if="isOpen" class="fixed inset-0 z-50 overflow-y-auto">
     <div class="fixed inset-0 bg-gray-900/50" aria-hidden="true"></div>
     <div class="relative flex min-h-full items-end justify-center p-4 sm:items-center">
-      <div
+      <dialog
+        open
         ref="panel"
-        role="dialog"
         aria-modal="true"
         aria-labelledby="booking-edit-title"
         tabindex="-1"
@@ -78,7 +78,7 @@
             Lagre endringer
           </BaseButton>
         </div>
-      </div>
+      </dialog>
     </div>
   </div>
 </template>

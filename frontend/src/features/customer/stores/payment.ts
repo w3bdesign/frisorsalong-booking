@@ -35,7 +35,7 @@ export interface StartPaymentParams {
   phoneNumber?: string
 }
 
-const IN_FLIGHT: readonly PaymentStatus[] = ['pending', 'authorized']
+const IN_FLIGHT: ReadonlySet<PaymentStatus> = new Set<PaymentStatus>(['pending', 'authorized'])
 
 /**
  * A new Idempotency-Key. Uses getRandomValues because randomUUID is missing on
@@ -68,7 +68,7 @@ export const usePaymentStore = defineStore('payment', () => {
     () => payment.value?.status === 'failed' || payment.value?.status === 'cancelled',
   )
   const isInFlight = computed(
-    () => payment.value !== null && IN_FLIGHT.includes(payment.value.status),
+    () => payment.value !== null && IN_FLIGHT.has(payment.value.status),
   )
 
   /**

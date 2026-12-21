@@ -7,9 +7,9 @@
       <button @click="$router.push('/')" class="btn-secondary">Tilbake til forsiden</button>
     </div>
 
-    <div v-else-if="!payment || isInFlight" class="card text-center py-12" role="status">
+    <output v-else-if="!payment || isInFlight" class="block card text-center py-12">
       <p class="text-gray-600">Bekrefter betalingen...</p>
-    </div>
+    </output>
 
     <PaymentResult v-else :payment="payment" @retry="$router.push({ name: 'booking' })" />
   </div>

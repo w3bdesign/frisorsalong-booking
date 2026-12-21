@@ -284,6 +284,6 @@ describe('BookingsView', () => {
     expect(wrapper.find('h1').text()).toBe('Bestillinger')
     expect(wrapper.findAll('h2').map((h) => h.text())).toContain('Totalt antall bestillinger')
     expect(button(wrapper, 'Rediger').attributes('aria-label')).toBe('Rediger bestilling for Kari Nordmann')
-    expect(wrapper.find('[role="region"]').attributes('aria-labelledby')).toBe('active-bookings-title')
+    expect(wrapper.find('section').attributes('aria-labelledby')).toBe('active-bookings-title')
   })
 })

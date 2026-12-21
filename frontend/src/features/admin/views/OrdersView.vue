@@ -72,9 +72,9 @@
       </div>
 
       <!-- Loading and Error States -->
-      <div v-if="loading" class="text-center py-4 text-gray-700" role="status">
+      <output v-if="loading" class="block text-center py-4 text-gray-700">
         Laster data...
-      </div>
+      </output>
 
       <div v-else-if="error" class="text-red-700 py-4">
         {{ error }}
@@ -85,10 +85,9 @@
       </div>
 
       <!-- Orders Table -->
-      <div
+      <section
         v-else
         class="bg-white shadow-sm rounded-lg overflow-x-auto"
-        role="region"
         aria-label="Fullførte bestillinger"
         tabindex="0"
       >
@@ -182,7 +181,7 @@
             </tr>
           </tbody>
         </table>
-      </div>
+      </section>
     </div>
   </div>
 </template>
