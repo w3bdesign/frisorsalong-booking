@@ -46,7 +46,7 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 6. **Push access:** with the GitHub CLI installed and the owner logged in once (`gh auth login`), an agent may commit and push to the PR branch (`dev`) when asked, but never to `main` and never merge. Don't commit `codacy.txt`, `PULL_REQUEST.md` or `.codacy/`.
 
 ## Non-Standard Patterns
-- JWT strategy includes extensive console.log debugging (`backend/src/auth/strategies/jwt.strategy.ts`) - intentional for production troubleshooting.
+- Never log tokens, request headers, passwords or personal data (names, emails, phone numbers); log ids and counts instead. Unexpected errors go through `UnexpectedErrorFilter` (`backend/src/config/unexpected-error.filter.ts`): logged on the server, answered with a Norwegian 500. Don't put `error.message` in an HTTP exception.
 - Public payment requests send the `x-shop-code` header (validated by `ShopCodeGuard`; the code comes from the seeds via `SHOP_CODE`, not a migration). The guard counts every request against the shop's daily booking limit, so do not put it on endpoints that are polled.
 - Customers enter the queue only through `POST /api/payments`. `POST /api/bookings/walk-in` and the other booking routes are staff-only (admin/employee); self-registration always creates a customer and `RegisterDto` has no `role`.
 - `BookingsService.update` applies only editable fields (startTime, status, notes, cancellationReason); `UpdateBookingDto` accepts but ignores the display fields the admin form sends.
