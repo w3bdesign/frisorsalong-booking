@@ -22,6 +22,10 @@ vi.mock('@/lib/app-config', () => ({ getPaymentMode: vi.fn() }))
 
 vi.mock('../../stores/queue', () => ({ useQueueStore: vi.fn() }))
 
+// A ref, as in the real store, so storeToRefs picks it up.
+const shopStatusStore = { status: ref<unknown>(null), fetchStatus: vi.fn() }
+vi.mock('../../stores/shop-status', () => ({ useShopStatusStore: () => shopStatusStore }))
+
 // Mock the stores
 vi.mock('../../stores/services', () => ({
   useServicesStore: vi.fn(),
@@ -75,6 +79,7 @@ describe('BookingForm', () => {
     queueStore.isJoining = false
     queueStore.error = null
     queueStore.joinQueue.mockReset()
+    shopStatusStore.status.value = null
   })
 
   it('shows message when no service is selected', () => {
@@ -298,5 +303,17 @@ describe('BookingForm', () => {
     const wrapper = mount(BookingForm)
     await flushPromises()
     expect(wrapper.find('button[type="submit"]').text()).toBe('Fortsett til betaling')
+  })
+
+  it('shows the closed notice instead of the form when the salon does not take walk-ins', async () => {
+    shopStatusStore.status.value = { isOpen: false, acceptsWalkIns: false, nextOpening: null }
+    const wrapper = mount(BookingForm, { global: { mocks: { $router: mockRouter } } })
+    await flushPromises()
+
+    expect(shopStatusStore.fetchStatus).toHaveBeenCalled()
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Salongen er stengt nå')
+    await wrapper.find('button').trigger('click')
+    expect(mockRouter.push).toHaveBeenCalledWith('/')
   })
 })

@@ -72,6 +72,12 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/features/admin/views/EmployeesView.vue'),
         meta: { requiresAdmin: true },
       },
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        component: () => import('@/features/admin/views/SettingsView.vue'),
+        meta: { requiresAdmin: true },
+      },
     ],
   },
   { path: '/:pathMatch(.*)*', redirect: { name: 'home' } },

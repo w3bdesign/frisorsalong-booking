@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
 import { useServicesStore } from '@/features/customer/stores/services'
+import { useShopStatusStore } from '@/features/customer/stores/shop-status'
 import ServiceList from '../ServiceList.vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { defineComponent, h } from 'vue'
@@ -252,6 +253,38 @@ describe('ServiceList', () => {
       await wrapper.find('.btn-primary').trigger('click')
 
       expect(push).toHaveBeenCalledWith('/booking')
+    })
+  })
+
+  describe('Opening hours', () => {
+    const mountWithStatus = (status: object | null) =>
+      mount(ServiceList, {
+        global: {
+          plugins: [
+            createTestingPinia({
+              createSpy: vi.fn,
+              initialState: {
+                services: { isLoading: false, services: mockServices, error: null },
+                shopStatus: { status },
+              },
+            }),
+            router,
+          ],
+        },
+      })
+
+    it('loads the opening status and warns when the salon does not take walk-ins', () => {
+      const wrapper = mountWithStatus({ isOpen: false, acceptsWalkIns: false, nextOpening: null })
+
+      expect(useShopStatusStore().fetchStatus).toHaveBeenCalled()
+      expect(wrapper.text()).toContain('Salongen er stengt nå')
+      // The services are still shown, so customers can see what the salon offers.
+      expect(wrapper.text()).toContain('Haircut')
+    })
+
+    it('shows no warning while open', () => {
+      const wrapper = mountWithStatus({ isOpen: true, acceptsWalkIns: true, nextOpening: null })
+      expect(wrapper.text()).not.toContain('Salongen er stengt nå')
     })
   })
 })

@@ -2,6 +2,8 @@
   <div class="max-w-4xl mx-auto">
     <h1 class="heading-1 text-gradient text-center py-6">Velg tjeneste</h1>
 
+    <ClosedNotice v-if="shopStatus && !shopStatus.acceptsWalkIns" :status="shopStatus" class="mb-6" />
+
     <div v-if="store.isLoading" class="grid gap-6 md:grid-cols-2">
       <div v-for="n in 4" :key="n" class="animate-pulse">
         <div class="card h-48 flex flex-col justify-between">
@@ -114,11 +116,17 @@
 
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
 import { useServicesStore } from '@/features/customer/stores/services'
+import { useShopStatusStore } from '@/features/customer/stores/shop-status'
+import ClosedNotice from './ClosedNotice.vue'
 
 const store = useServicesStore()
+const shopStatusStore = useShopStatusStore()
+const { status: shopStatus } = storeToRefs(shopStatusStore)
 
 onMounted(() => {
   void store.fetchServices()
+  void shopStatusStore.fetchStatus()
 })
 </script>

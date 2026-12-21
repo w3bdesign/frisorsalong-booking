@@ -15,7 +15,7 @@
               <!-- Not a heading: every admin page owns its own <h1>. -->
               <p class="text-lg sm:text-xl font-bold text-gray-900">Admin Kontrollpanel</p>
             </div>
-            <div class="hidden sm:ml-6 sm:flex sm:space-x-8">
+            <div class="hidden lg:ml-6 lg:flex lg:space-x-8">
               <router-link
                 v-for="link in links"
                 :key="link.name"
@@ -43,8 +43,8 @@
           </div>
         </div>
       </div>
-      <!-- Below the sm breakpoint the tabs above are hidden; show them as a scrollable row. -->
-      <div class="sm:hidden border-t border-gray-200 px-2 py-2 flex gap-1 overflow-x-auto" data-test="mobile-nav">
+      <!-- Below lg the tabs above do not fit next to the title; show them as a scrollable row. -->
+      <div class="lg:hidden border-t border-gray-200 px-2 py-2 flex gap-1 overflow-x-auto" data-test="mobile-nav">
         <router-link
           v-for="link in links"
           :key="link.name"
@@ -87,7 +87,12 @@ const links = computed(() => [
   { name: "admin-dashboard", label: "Kontrollpanel" },
   { name: "admin-bookings", label: "Bestillinger" },
   { name: "admin-orders", label: "Ordre" },
-  ...(isAdmin.value ? [{ name: "admin-employees", label: "Ansatte" }] : []),
+  ...(isAdmin.value
+    ? [
+        { name: "admin-employees", label: "Ansatte" },
+        { name: "admin-settings", label: "Innstillinger" },
+      ]
+    : []),
 ]);
 
 const handleLogout = () => {

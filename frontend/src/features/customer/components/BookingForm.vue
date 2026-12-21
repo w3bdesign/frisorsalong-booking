@@ -7,6 +7,11 @@
       <button @click="$router.push('/')" class="btn-secondary">Se tjenester</button>
     </div>
 
+    <div v-else-if="shopStatus && !shopStatus.acceptsWalkIns" class="space-y-6 text-center">
+      <ClosedNotice :status="shopStatus" />
+      <button @click="$router.push('/')" class="btn-secondary">Se tjenester</button>
+    </div>
+
     <form v-else @submit.prevent="handleSubmit" class="space-y-8">
       <!-- Service Summary -->
       <div class="card bg-linear-to-br from-white to-gray-50">
@@ -95,6 +100,8 @@ import { useServicesStore } from '../stores/services'
 import { useBookingStore } from '../stores/booking'
 import { useDisplayStore } from '../stores/display'
 import { useQueueStore } from '../stores/queue'
+import { useShopStatusStore } from '../stores/shop-status'
+import ClosedNotice from './ClosedNotice.vue'
 import { getPaymentMode, type PaymentMode } from '@/lib/app-config'
 import { extractErrorMessage } from '@/lib/errors'
 
@@ -103,6 +110,8 @@ const servicesStore = useServicesStore()
 const bookingStore = useBookingStore()
 const displayStore = useDisplayStore()
 const queueStore = useQueueStore()
+const shopStatusStore = useShopStatusStore()
+const { status: shopStatus } = storeToRefs(shopStatusStore)
 
 const { selectedService } = storeToRefs(servicesStore)
 
@@ -135,6 +144,7 @@ const submitLabel = computed(() => {
 })
 
 onMounted(() => {
+  void shopStatusStore.fetchStatus()
   // A failure here is retried on submit.
   getPaymentMode().then(
     (mode) => {
