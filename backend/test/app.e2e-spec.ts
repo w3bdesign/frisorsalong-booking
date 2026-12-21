@@ -414,6 +414,18 @@ describe("Frisørsalong API (e2e)", () => {
 
       const polled = await request(server).get(`/api/queue/${ticket.id}`).expect(200);
       expect(polled.body).toEqual(ticket);
+
+      // The TV and the front page use the same estimate as the ticket.
+      const queue = await request(server).get("/api/bookings/upcoming/count").expect(200);
+      const body = queue.body as {
+        customers: { firstName: string; estimatedWaitingTime: number; employeeId: string }[];
+        staff: { id: string; firstName: string }[];
+        estimatedWaitForNewCustomer: number | null;
+      };
+      const mine = body.customers.find((customer) => customer.firstName === "Ingrid");
+      expect(mine?.estimatedWaitingTime).toBe(ticket.estimatedWaitingTime);
+      expect(body.staff.map((employee) => employee.id)).toContain(mine?.employeeId);
+      expect(typeof body.estimatedWaitForNewCustomer).toBe("number");
     });
 
     it("answers in Norwegian for bad or unknown ids", async () => {
