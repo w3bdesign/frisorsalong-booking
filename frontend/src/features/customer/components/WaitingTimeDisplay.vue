@@ -60,24 +60,10 @@ import { computed, onMounted, onUnmounted } from 'vue'
 import { useDisplayStore } from '../stores/display'
 import { formatClock } from '../format'
 
-interface WaitingSlot {
-  estimatedTime?: number;
-}
-
 const store = useDisplayStore()
 
-const calculateEstimatedWaitTime = computed(() => {
-  if (!store.waitingSlots.length) return 0
-
-  // Calculate average waiting time from all slots with estimatedTime
-  const times = store.waitingSlots
-    .map((slot: WaitingSlot) => slot.estimatedTime)
-    .filter((time): time is number => time !== undefined)
-  if (!times.length) return 0
-
-  const totalTime = times.reduce((sum, time) => sum + time, 0)
-  return Math.round(totalTime / times.length)
-})
+// The same estimate the booking form and the TV use: the wait for someone joining now.
+const calculateEstimatedWaitTime = computed(() => store.estimatedWaitForNewCustomer ?? 0)
 
 
 // Start polling when component mounts

@@ -129,3 +129,6 @@ dist
 .yarn/install-state.gz
 .pnp.*
 /frontend/plans
+
+# Database dumps from deploy/docker-compose.prod.yml: customer data, never commit
+backups/

@@ -51,6 +51,12 @@ jest.mock("@nestjs/typeorm", () => ({
   }),
 }));
 
+// ConfigModule.forRoot validates the environment (validateEnv) when
+// app.module is imported. CI has no .env file, so supply the required values
+// before that import.
+process.env.DATABASE_URL ??= "postgresql://test@localhost:5432/test";
+process.env.JWT_SECRET ??= "test-secret-that-is-at-least-32-characters";
+
 // Now we can have our imports
 import { Test } from "@nestjs/testing";
 import { AppModule } from "./app.module";

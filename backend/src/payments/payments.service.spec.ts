@@ -10,6 +10,7 @@ import { Test } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { In, QueryFailedError } from "typeorm";
 import { BookingsService } from "../bookings/bookings.service";
+import { ShopsService } from "../shops/shops.service";
 import { Booking, BookingStatus } from "../bookings/entities/booking.entity";
 import { ShopCode } from "../shops/entities/shop-code.entity";
 import { Payment, PaymentStatus } from "./entities/payment.entity";
@@ -46,6 +47,10 @@ function makePayment(overrides: Partial<Payment> = {}): Payment {
     ...overrides,
   };
 }
+
+
+// Opening hours are tested in ShopsService; here the salon is always open unless a test says otherwise.
+const shopsService = { assertAcceptsWalkIns: jest.fn() };
 
 describe("PaymentsService", () => {
   let service: PaymentsService;
@@ -101,6 +106,7 @@ describe("PaymentsService", () => {
         { provide: getRepositoryToken(Payment), useValue: paymentRepository },
         { provide: getRepositoryToken(Booking), useValue: bookingRepository },
         { provide: BookingsService, useValue: bookingsService },
+        { provide: ShopsService, useValue: shopsService },
         { provide: PAYMENT_PROVIDER, useValue: provider },
         { provide: ConfigService, useValue: { get: (key: string) => config[key] } },
       ],

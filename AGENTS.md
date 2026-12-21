@@ -3,9 +3,10 @@
 This file provides guidance to agents when working with code in this repository.
 
 ## Layout
-- `backend/` - NestJS 12 API (CommonJS project, TypeORM 1, PostgreSQL, TypeScript 6). All routes are under `/api`; Swagger at `/api-docs`.
+- `backend/` - NestJS 12 API (CommonJS project, TypeORM 1, PostgreSQL, TypeScript 6). All routes are under `/api`; Swagger at `/api-docs` (off when `NODE_ENV=production` unless `SWAGGER_ENABLED=true`).
 - `frontend/` - one Vue 3 app (strict TypeScript, Pinia, Tailwind CSS 4): customer pages at `/`, `/booking`, `/payment`, `/payment/return`, the TV queue at `/tv-display`, and the admin panel under `/admin/*` (lazy-loaded). Code lives in `src/features/{customer,admin}`; shared code in `src/lib`, `src/components/base` and `src/layouts`.
-- `DOCS/` - architecture, conventions and `PAYMENTS.md`. `screenshots/` - current screenshots used by the README.
+- `deploy/` - production override (`docker-compose.prod.yml`: Caddy with HTTPS and security headers, nightly `pg_dump` to `backups/`) and `Caddyfile`; `DOCS/DEPLOY.md` explains setup.
+- `DOCS/` - architecture, conventions, `PAYMENTS.md` and `DEPLOY.md`. `screenshots/` - current screenshots used by the README.
 
 ## Agent Tooling
 - Project skills live in `.claude/skills/`: NestJS (`nestjs*`, from `@nestjs/skills`), `agent-browser`, and `impeccable`.
@@ -25,7 +26,7 @@ This file provides guidance to agents when working with code in this repository.
 
 ## Verify Before Pushing
 CI, SonarCloud and Codacy only report after a push, so catch failures locally first. Run all of this, fix what fails, and only then call a change ready.
-1. **CI, exactly as `.github/workflows/codecov.yml` runs it.** Backend (from `backend/`, needs Postgres): `pnpm install --frozen-lockfile && pnpm lint:strict && pnpm test && pnpm build`, then `E2E_DATABASE_URL=postgresql://frisor:<password>@localhost:5432/frisor_e2e DATABASE_SSL=false pnpm test:e2e`. Run e2e three times after touching anything concurrent: intermittent e2e failures here have been real races. Frontend (from `frontend/`): `pnpm install --frozen-lockfile && pnpm type-check && pnpm lint:check && pnpm test:coverage && pnpm build-only`.
+1. **CI, exactly as `.github/workflows/codecov.yml` runs it.** Backend (from `backend/`, needs Postgres): `pnpm install --frozen-lockfile && pnpm lint:strict && pnpm test && pnpm build`, then `E2E_DATABASE_URL=postgresql://frisor:<password>@localhost:5432/frisor_e2e DATABASE_SSL=false pnpm test:e2e`. CI has no `.env` file: a local `backend/.env` can hide a missing variable (the startup validation in `env.validation.ts` needs `DATABASE_URL` and `JWT_SECRET`), so run the backend tests from a clean checkout without one (`git worktree add /tmp/ci <ref>`, `pnpm install --frozen-lockfile`) before calling a change ready. Run e2e three times after touching anything concurrent: intermittent e2e failures here have been real races. Frontend (from `frontend/`): `pnpm install --frozen-lockfile && pnpm type-check && pnpm lint:check && pnpm test:coverage && pnpm build-only`.
 2. **UI changes:** check the page with `agent-browser` at 375, 768, 1024 and 1440 px: `agent-browser a11y` must report 0 violations, and the page must not scroll horizontally.
 3. **SonarCloud** uses Automatic Analysis (no scanner step in CI, no `sonar-project.properties`), so it cannot run offline. Write markup it accepts:
    - Native elements instead of ARIA roles: `<dialog open aria-modal="true">` (add `relative` when the panel is centred by a flex parent), `<output>` for `role="status"`, and `<section aria-label>` for `role="region"`.
@@ -49,6 +50,8 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 - Never log tokens, request headers, passwords or personal data (names, emails, phone numbers); log ids and counts instead. Unexpected errors go through `UnexpectedErrorFilter` (`backend/src/config/unexpected-error.filter.ts`): logged on the server, answered with a Norwegian 500. Don't put `error.message` in an HTTP exception.
 - `PAYMENT_MODE` decides how walk-ins pay (`backend/src/config/payment-mode.ts`): `in_salon` (default) – customers join the queue for free with `POST /api/queue` and pay at the counter; `online` – they pay first with `POST /api/payments`. `PaymentModeGuard` answers 404 on the other mode's route, and `GET /api/config` tells the frontend which mode is on.
 - Public queue and payment requests send the `x-shop-code` header (validated by `ShopCodeGuard`; the code comes from the seeds via `SHOP_CODE`, not a migration). The guard only checks the code: the daily limit is charged by `ShopsService.consumeDailySlot` inside the walk-in's transaction, so only bookings that are really created count. Polled endpoints (`GET /api/queue/:id`, `GET /api/payments/:id`) are public by unguessable id and must not use the guard.
+- Opening hours, closed dates and the last time to join live on the shop (`shops/opening-hours.ts`, admin page "Innstillinger" via `GET/PUT /api/shop/settings`). The app serves one salon: settings apply to the oldest active shop code. New walk-ins (queue and online payment) are refused with 409 outside opening hours (`ShopsService.assertAcceptsWalkIns`), after the idempotency replay so a retry still gets its ticket; staff can always add walk-ins. `GET /api/shop/status` tells the customer pages to show the closed notice. Weekday keys (`monday`…) are API keys only: show `WEEKDAY_LABELS` (`frontend/src/lib/weekdays.ts`).
+- Waiting times come from one place: `BookingsService.queueSnapshot` + `estimateQueue` (`bookings/queue-estimate.ts`). The queue is one line per employee (each walk-in is assigned when it is created, to the working employee who is free first); the first in a line is in the chair, timed from the employee's last completion. `GET /api/bookings/upcoming/count` returns the waits, the staff working now (`employees/working-hours.ts`; no schedule = always working) and the wait for a new customer, and the front page, the booking form, the queue ticket and the TV all show those numbers. Don't compute waits in the frontend.
 - Customers enter the queue only through `POST /api/queue` or `POST /api/payments`. `POST /api/bookings/walk-in` and the other booking routes are staff-only (admin/employee); self-registration always creates a customer and `RegisterDto` has no `role`.
 - `BookingsService.update` applies only editable fields (startTime, status, notes, cancellationReason); `UpdateBookingDto` accepts but ignores the display fields the admin form sends.
 - The admin panel allows only the "admin" and "employee" roles (allowlist `isStaff` in `frontend/src/features/admin/stores/auth.ts`, checked at login and when a stored session is restored). Backend roles are `customer`, `employee`, `admin`.
@@ -58,6 +61,7 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 - `RequestWithShop` extends the Express Request with the `shop` property.
 - `User` hashes passwords in `@BeforeInsert`/`@BeforeUpdate` but skips values that are already bcrypt hashes; seeds may pass either.
 - The salon runs on Norwegian time whatever the server's time zone is. In the backend, "today", weekdays and times of day come from `backend/src/config/time.ts` (`startOfOsloDay`, `startOfNextOsloDay`, `osloWeekdayAndMinutes`), never `getHours`/`getDay`/`new Date(y, m, d)`. Timestamp columns are `timestamptz`. Frontend `Intl.DateTimeFormat` calls set `timeZone: 'Europe/Oslo'`.
+- Walk-in customers are anonymised in place every night after `WALKIN_RETENTION_DAYS` (default 30; `users/walk-in-retention.service.ts`, `@nestjs/schedule`), matched by their `walkin_…@temp.com` email. The customer page `/personvern` states the 30 days, so change both together.
 - Postgres TLS is on by default (hosted databases); set `DATABASE_SSL=false` for local or Docker Postgres.
 - Process entry points are one-liners: `backend/src/main.ts` → `bootstrap.ts`, `backend/src/database/seeds/seed.ts` → `run-seeds.ts`. Put logic in the latter so it stays testable; only the entry files are excluded from coverage.
 
@@ -91,4 +95,5 @@ CI, SonarCloud and Codacy only report after a push, so catch failures locally fi
 - TypeScript is pinned to 6.0.x: typescript-eslint and ts-jest do not support TypeScript 7 yet.
 - All API routes are prefixed with `/api` globally; the frontend calls same-origin `/api` (Vite proxy in dev, nginx in Docker).
 - The admin session uses the localStorage key `admin_token` specifically (not a generic `token`).
-- Swagger docs are available at `/api-docs` with persistent authorization.
+- Swagger docs are available at `/api-docs` with persistent authorization (not in production).
+- The environment is validated at startup (`backend/src/config/env.validation.ts`): add new required variables there. CORS allows only `PUBLIC_APP_URL`.

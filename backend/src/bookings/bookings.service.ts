@@ -24,6 +24,9 @@ import { isUniqueViolation } from "../shared/database-errors";
 import { UsersService } from "../users/users.service";
 import { User, UserRole } from "../users/entities/user.entity";
 import { lockEmployeeSchedule } from "./employee-schedule-lock";
+import { QueueEstimate, estimateQueue, waitForNewCustomer } from "./queue-estimate";
+import { worksAt } from "../employees/working-hours";
+import { Employee } from "../employees/entities/employee.entity";
 import { startOfNextOsloDay, startOfOsloDay } from "../config/time";
 import { randomBytes, randomUUID } from "node:crypto";
 
@@ -67,27 +70,19 @@ export class BookingsService {
 
     // Verify service exists (findOne throws NotFoundException if not found)
     const service = await this.servicesService.findOne(serviceId);
-
-    // Get all employees and filter active ones
-    const allEmployees = await this.employeesService.findAll();
-    const activeEmployees = allEmployees.filter((emp) => emp.isActive);
-
-    if (activeEmployees.length === 0) {
-      throw new BadRequestException("Ingen ansatte er tilgjengelige");
+    if (!service.isActive) {
+      // E.g. a customer whose page still shows a service the salon has stopped offering.
+      throw new BadRequestException("Tjenesten tilbys ikke lenger");
     }
 
-    // Find the employee with the least pending bookings
-    const employeeBookings = await Promise.all(
-      activeEmployees.map(async (emp) => ({
-        employee: emp,
-        bookingCount: await this.countActiveToday(emp.id),
-      })),
-    );
-
-    const sortedEmployeeBookings = [...employeeBookings].sort(
-      (a, b) => a.bookingCount - b.bookingCount,
-    );
-    const selectedEmployee = sortedEmployeeBookings[0].employee;
+    // The walk-in goes to the working employee who is free first, so the wait
+    // the customer was shown is the wait they get.
+    const { staff, estimate } = await this.queueSnapshot();
+    if (staff.length === 0) {
+      throw new BadRequestException("Ingen ansatte er tilgjengelige");
+    }
+    const freeIn = (employee: Employee): number => estimate.lineMinutes.get(employee.id) ?? 0;
+    const selectedEmployee = [...staff].sort((a, b) => freeIn(a) - freeIn(b))[0];
 
     // Counts against today's limit in this transaction: a failed walk-in gives the slot back.
     await this.shopsService.consumeDailySlot(shop.id, manager);
@@ -127,21 +122,6 @@ export class BookingsService {
       }),
     );
     return saved;
-  }
-
-  /** Today's bookings that are still in the queue, used to spread walk-ins across employees. */
-  private countActiveToday(employeeId: string): Promise<number> {
-    const now = new Date();
-    const startOfDay = startOfOsloDay(now);
-    const endOfDay = startOfNextOsloDay(now);
-
-    return this.bookingRepository.count({
-      where: {
-        employee: { id: employeeId },
-        status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
-        startTime: Between(startOfDay, endOfDay),
-      },
-    });
   }
 
   async create(createBookingDto: CreateBookingDto): Promise<Booking> {
@@ -292,14 +272,20 @@ export class BookingsService {
     });
   }
 
+  /** The queue for the customer pages and the TV: one estimate shared by all of them. */
   async getUpcomingCount(): Promise<UpcomingCountResponseDto> {
-    const queue = await this.todaysQueue();
-    const waits = this.waitingTimes(queue);
+    const { queue, estimate, staff } = await this.queueSnapshot();
     const customers: UpcomingCustomerDto[] = queue.map((booking, index) => ({
       firstName: booking.customer.firstName,
-      estimatedWaitingTime: waits[index],
+      estimatedWaitingTime: estimate.waits[index],
+      employeeId: booking.employee.id,
     }));
-    return { count: queue.length, customers };
+    return {
+      count: queue.length,
+      customers,
+      staff: staff.map((employee) => ({ id: employee.id, firstName: employee.user.firstName })),
+      estimatedWaitForNewCustomer: waitForNewCustomer(estimate, staff.map((employee) => employee.id)),
+    };
   }
 
   /**
@@ -316,6 +302,8 @@ export class BookingsService {
       const existing = await this.findByIdempotencyKey(idempotencyKey);
       if (existing) return this.replayJoin(existing, dto);
     }
+    // After the replay: a retry of a join that succeeded before closing still gets its ticket.
+    this.shopsService.assertAcceptsWalkIns(shop);
 
     let booking: Booking;
     try {
@@ -341,7 +329,7 @@ export class BookingsService {
       throw new NotFoundException("Fant ikke plassen i køen");
     }
 
-    const queue = await this.todaysQueue();
+    const { queue, estimate } = await this.queueSnapshot();
     const index = queue.findIndex((queued) => queued.id === id);
     const inQueue = index >= 0;
     return {
@@ -350,31 +338,52 @@ export class BookingsService {
       serviceName: booking.service.name,
       status: booking.status,
       position: inQueue ? index + 1 : null,
-      estimatedWaitingTime: inQueue ? this.waitingTimes(queue)[index] : null,
+      estimatedWaitingTime: inQueue ? estimate.waits[index] : null,
     };
   }
 
-  /** Today's (Oslo) bookings that are still waiting or in the chair, in queue order. */
-  private todaysQueue(): Promise<Booking[]> {
-    const now = new Date();
-    return this.bookingRepository.find({
-      where: {
-        startTime: Between(startOfOsloDay(now), startOfNextOsloDay(now)),
-        status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
-      },
-      relations: { customer: true, service: true },
-      order: { startTime: "ASC" },
-    });
-  }
+  /**
+   * Today's queue (Oslo), the working staff, and how long everyone waits (see
+   * `estimateQueue`). Staff are the active employees whose schedule covers now;
+   * if nobody's schedule does, all active employees count.
+   */
+  private async queueSnapshot(now: Date = new Date()): Promise<{
+    queue: Booking[];
+    estimate: QueueEstimate;
+    staff: Employee[];
+  }> {
+    const today = Between(startOfOsloDay(now), startOfNextOsloDay(now));
+    const [queue, completed, employees] = await Promise.all([
+      this.bookingRepository.find({
+        where: { startTime: today, status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]) },
+        relations: { customer: true, service: true, employee: true },
+        order: { startTime: "ASC" },
+      }),
+      this.bookingRepository.find({
+        where: { startTime: today, status: BookingStatus.COMPLETED },
+        relations: { employee: true },
+      }),
+      this.employeesService.findAll(),
+    ]);
 
-  /** Minutes each booking waits: the service time of everyone ahead of it. */
-  private waitingTimes(queue: Booking[]): number[] {
-    let total = 0;
-    return queue.map((booking) => {
-      const wait = total;
-      total += booking.service.duration;
-      return wait;
-    });
+    // A completed booking's updatedAt is when the employee finished it.
+    const lastFinished = new Map<string, Date>();
+    for (const booking of completed) {
+      const previous = lastFinished.get(booking.employee.id);
+      if (!previous || booking.updatedAt > previous) lastFinished.set(booking.employee.id, booking.updatedAt);
+    }
+
+    const estimate = estimateQueue(
+      queue.map((booking) => ({
+        employeeId: booking.employee.id,
+        startTime: booking.startTime,
+        duration: booking.service.duration,
+      })),
+      lastFinished,
+      now,
+    );
+    const working = employees.filter((employee) => worksAt(employee.availability, now));
+    return { queue, estimate, staff: working.length > 0 ? working : employees };
   }
 
   private findByIdempotencyKey(idempotencyKey: string): Promise<Booking | null> {

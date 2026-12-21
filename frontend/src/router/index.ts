@@ -26,6 +26,11 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/features/customer/views/QueueTicketView.vue'),
       },
       {
+        path: 'personvern',
+        name: 'privacy',
+        component: () => import('@/features/customer/views/PrivacyView.vue'),
+      },
+      {
         // Where redirect-based payment providers send the customer back.
         path: 'payment/return',
         name: 'payment-return',
@@ -70,6 +75,17 @@ export const routes: RouteRecordRaw[] = [
         path: 'employees',
         name: 'admin-employees',
         component: () => import('@/features/admin/views/EmployeesView.vue'),
+        meta: { requiresAdmin: true },
+      },
+      {
+        path: 'password',
+        name: 'admin-password',
+        component: () => import('@/features/admin/views/PasswordView.vue'),
+      },
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        component: () => import('@/features/admin/views/SettingsView.vue'),
         meta: { requiresAdmin: true },
       },
     ],

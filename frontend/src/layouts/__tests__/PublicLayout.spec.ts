@@ -15,6 +15,7 @@ describe('PublicLayout', () => {
       routes: [
         { path: '/', component: defineComponent({ template: '<p class="child">tjenester</p>' }) },
         { path: '/tv-display', component: defineComponent({ template: '<p>tv</p>' }) },
+        { path: '/personvern', component: defineComponent({ template: '<p>personvern</p>' }) },
       ],
     })
     await router.push('/')
@@ -28,6 +29,7 @@ describe('PublicLayout', () => {
       ['Frisørsalong', '/'],
       ['TV-visning', '/tv-display'],
     ])
+    expect(wrapper.find('footer a').attributes('href')).toBe('/personvern')
     expect(wrapper.find('[data-test="waiting-time"]').exists()).toBe(true)
     expect(wrapper.find('.child').text()).toBe('tjenester')
   })

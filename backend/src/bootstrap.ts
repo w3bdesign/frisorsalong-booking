@@ -17,14 +17,40 @@ export async function bootstrap(): Promise<void> {
   // Set global prefix for all routes
   app.setGlobalPrefix('api');
 
+  // The app calls the API on its own origin (nginx in Docker, the Vite proxy in
+  // development), so cross-origin requests are only allowed from PUBLIC_APP_URL.
   app.enableCors({
-    origin: true,
+    origin: corsOrigin(process.env.PUBLIC_APP_URL),
     methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
     credentials: true,
   });
 
+  // Close the HTTP server and database connections cleanly on SIGTERM (restarts, deploys).
+  app.enableShutdownHooks();
+
   app.useGlobalPipes(createValidationPipe());
 
+  const port = process.env.PORT ?? 3000;
+  if (swaggerEnabled(process.env)) {
+    setUpSwagger(app);
+    console.log(`Swagger documentation is available at: http://localhost:${String(port)}/api-docs`);
+  }
+
+  await app.listen(port);
+  console.log(`Application is running on: http://localhost:${String(port)}`);
+}
+
+/** The API description is for developers: off in production unless SWAGGER_ENABLED=true. */
+export function swaggerEnabled(env: NodeJS.ProcessEnv): boolean {
+  return env.NODE_ENV !== "production" || env.SWAGGER_ENABLED === "true";
+}
+
+/** The browser origin allowed to call the API cross-origin, or false for same-origin only. */
+export function corsOrigin(publicAppUrl: string | undefined): string | false {
+  return publicAppUrl ? new URL(publicAppUrl).origin : false;
+}
+
+function setUpSwagger(app: NestExpressApplication): void {
   const config = new DocumentBuilder()
     .setTitle("Hair Salon Booking API")
     .setDescription("API documentation for the Hair Salon Booking System")
@@ -51,13 +77,6 @@ export async function bootstrap(): Promise<void> {
       showRequestDuration: true,
     },
   });
-
-  const port = process.env.PORT ?? 3000;
-  await app.listen(port);
-  console.log(`Application is running on: http://localhost:${port}`);
-  console.log(
-    `Swagger documentation is available at: http://localhost:${port}/api-docs`,
-  );
 }
 
 /** Parses TRUST_PROXY as the number of proxies in front of the API; unset or invalid means none. */

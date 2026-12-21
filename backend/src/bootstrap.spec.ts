@@ -2,7 +2,7 @@ import { ValidationPipe, INestApplication } from "@nestjs/common";
 import { SwaggerModule, DocumentBuilder, OpenAPIObject } from "@nestjs/swagger";
 import { AppModule } from "./app.module";
 import { NestFactory } from "@nestjs/core";
-import { bootstrap, startApplication, trustProxyHops } from "./bootstrap";
+import { bootstrap, corsOrigin, startApplication, swaggerEnabled, trustProxyHops } from "./bootstrap";
 
 // Mock all external modules
 jest.mock("@nestjs/typeorm", () => ({
@@ -169,14 +169,45 @@ describe("Bootstrap", () => {
     expect(trustProxyHops(value)).toBe(expected);
   });
 
-  it("should enable CORS with correct configuration", async () => {
-    await bootstrap();
+  it("allows cross-origin requests only from the app's own address, and shuts down cleanly", async () => {
+    process.env.PUBLIC_APP_URL = "https://salong.no/";
+    try {
+      await bootstrap();
+    } finally {
+      // Assigning undefined would store the string "undefined".
+      delete process.env.PUBLIC_APP_URL;
+    }
     expect(app.setGlobalPrefix).toHaveBeenCalledWith("api");
     expect(app.enableCors).toHaveBeenCalledWith({
-      origin: true,
+      origin: "https://salong.no",
       methods: "GET,HEAD,PUT,PATCH,POST,DELETE,OPTIONS",
       credentials: true,
     });
+    expect(app.enableShutdownHooks).toHaveBeenCalled();
+  });
+
+  it("corsOrigin is same-origin only when no public address is set", () => {
+    expect(corsOrigin(undefined)).toBe(false);
+    expect(corsOrigin("https://salong.no/admin")).toBe("https://salong.no");
+  });
+
+  it.each([
+    [{ NODE_ENV: "development" }, true],
+    [{ NODE_ENV: "production" }, false],
+    [{ NODE_ENV: "production", SWAGGER_ENABLED: "true" }, true],
+  ])("swaggerEnabled(%p) is %p", (env, expected) => {
+    expect(swaggerEnabled(env)).toBe(expected);
+  });
+
+  it("does not publish the API description in production", async () => {
+    const original = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      await bootstrap();
+    } finally {
+      process.env.NODE_ENV = original ?? "test";
+    }
+    expect(SwaggerModule.setup).not.toHaveBeenCalled();
   });
 
   it("should set up global validation pipe", async () => {
@@ -275,6 +306,7 @@ describe("startApplication", () => {
     jest.spyOn(NestFactory, "create").mockResolvedValue({
       setGlobalPrefix: jest.fn(),
       enableCors: jest.fn(),
+      enableShutdownHooks: jest.fn(),
       useGlobalPipes: jest.fn(),
       listen,
     } as unknown as INestApplication);

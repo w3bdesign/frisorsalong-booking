@@ -1,4 +1,4 @@
-import { In, QueryFailedError } from "typeorm";
+import { QueryFailedError } from "typeorm";
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { BookingsService } from "./bookings.service";
@@ -12,6 +12,7 @@ import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
 import { UpdateBookingDto } from "./dto/update-booking.dto";
 import { NotFoundException, BadRequestException, UnprocessableEntityException } from "@nestjs/common";
 import { ShopCode } from "../shops/entities/shop-code.entity";
+import { DEFAULT_OPENING_HOURS } from "../shops/opening-hours";
 import { User, UserRole } from "../users/entities/user.entity";
 
 interface MockUser {
@@ -114,6 +115,7 @@ const mockServicesService = {
 
 const mockShopsService = {
   consumeDailySlot: jest.fn().mockResolvedValue(undefined),
+  assertAcceptsWalkIns: jest.fn(),
 };
 
 async function createTestModule(): Promise<TestingModule> {
@@ -158,6 +160,11 @@ describe("BookingsService", () => {
   });
 
   describe("createWalkIn", () => {
+    beforeEach(() => {
+      // The queue and today's completed bookings: empty unless a test says otherwise.
+      mockBookingRepository.find.mockResolvedValue([]);
+    });
+
     const mockShop = {
       id: "shop1",
       code: "SHOP1",
@@ -166,10 +173,13 @@ describe("BookingsService", () => {
       dailyBookingLimit: 100,
       lastBookingTime: new Date(),
       todayBookingCount: 0,
+      openingHours: DEFAULT_OPENING_HOURS,
+      closedDates: [],
+      lastJoinMinutesBeforeClose: 30,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    const mockService = { id: "service1", duration: 30, price: 50 };
+    const mockService = { id: "service1", duration: 30, price: 50, isActive: true };
     const mockEmployee = { id: "emp1", isActive: true };
     const mockCustomer = { id: "cust1" };
     const createWalkInDto: CreateWalkInBookingDto = {
@@ -269,32 +279,27 @@ describe("BookingsService", () => {
       );
     });
 
-    it("should assign the active employee with the fewest bookings", async () => {
+    it("assigns the working employee who is free first", async () => {
       mockUserRepository.save.mockResolvedValue(mockCustomer);
       mockServicesService.findOne.mockResolvedValue(mockService);
       mockEmployeesService.findAll.mockResolvedValue([
-        { id: "busy", isActive: true },
-        { id: "inactive", isActive: false },
-        { id: "free", isActive: true },
+        { id: "busy", isActive: true, availability: null },
+        { id: "free", isActive: true, availability: null },
       ]);
-      // Today's active bookings are counted once per active employee, in order: busy, free
-      mockBookingRepository.count.mockResolvedValueOnce(2).mockResolvedValueOnce(0);
+      // "busy" has a customer in the chair who just arrived; "free" has nobody.
+      mockBookingRepository.find
+        .mockResolvedValueOnce([
+          { id: "q1", startTime: new Date(), employee: { id: "busy" }, service: { duration: 30 }, customer: { firstName: "A" } },
+        ])
+        .mockResolvedValueOnce([]);
       mockBookingRepository.create.mockReturnValue({ id: "booking1" });
       mockBookingRepository.save.mockResolvedValue({ id: "booking1" });
 
       await service.createWalkIn(createWalkInDto, mockShop);
 
       expect(mockBookingRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ employee: { id: "free", isActive: true } })
+        expect.objectContaining({ employee: expect.objectContaining({ id: "free" }) as unknown })
       );
-      // Only today's bookings that are still in the queue count towards the load
-      expect(mockBookingRepository.count).toHaveBeenCalledWith({
-        where: {
-          employee: { id: "busy" },
-          status: In([BookingStatus.PENDING, BookingStatus.CONFIRMED]),
-          startTime: expect.anything() as unknown,
-        },
-      });
     });
 
     it("should throw NotFoundException when service not found", async () => {
@@ -307,7 +312,16 @@ describe("BookingsService", () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it("should throw BadRequestException when no active employees", async () => {
+    it("refuses a service the salon no longer offers", async () => {
+      mockServicesService.findOne.mockResolvedValue({ ...mockService, isActive: false });
+
+      await expect(service.createWalkIn(createWalkInDto, mockShop)).rejects.toThrow(
+        new BadRequestException("Tjenesten tilbys ikke lenger"),
+      );
+      expect(mockUserRepository.save).not.toHaveBeenCalled();
+    });
+
+    it("should throw BadRequestException when no employees are active", async () => {
       mockServicesService.findOne.mockResolvedValue(mockService);
       mockEmployeesService.findAll.mockResolvedValue([]);
 
@@ -602,70 +616,67 @@ describe("BookingsService", () => {
   });
 
   describe("getUpcomingCount", () => {
-    it("should return upcoming count and customers", async () => {
-      const mockBookings: Partial<Booking>[] = [
-        {
-          id: "booking1",
-          customer: {
-            id: "user1",
-            firstName: "John",
-            lastName: "Doe",
-            email: "john@example.com",
-            password: "password",
-            role: UserRole.CUSTOMER,
-            phoneNumber: "1234567890",
-            createdAt: new Date(),
-            updatedAt: new Date(),
-            hashPassword: jest.fn(),
-            validatePassword: jest.fn().mockResolvedValue(true),
-          },
-          service: {
-            id: "service1",
-            name: "Haircut",
-            description: "Basic haircut",
-            duration: 30,
-            price: 50,
-            isActive: true,
-            employees: [],
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        },
-        {
-          id: "booking2",
-          customer: {
-            id: "user2",
-            firstName: "Jane",
-            lastName: "Doe",
-            email: "jane@example.com",
-            password: "password",
-            role: UserRole.CUSTOMER,
-            phoneNumber: "0987654321",
-            createdAt: new Date(),
-            updatedAt: new Date(),
-            hashPassword: jest.fn(),
-            validatePassword: jest.fn().mockResolvedValue(true),
-          },
-          service: {
-            id: "service2",
-            name: "Styling",
-            description: "Hair styling",
-            duration: 45,
-            price: 75,
-            isActive: true,
-            employees: [],
-            createdAt: new Date(),
-            updatedAt: new Date(),
-          },
-        },
-      ];
-      mockBookingRepository.find.mockResolvedValue(mockBookings);
+    const now = Date.now();
+    const queued = (id: string, employeeId: string, minutesAgo: number, duration: number) => ({
+      id,
+      startTime: new Date(now - minutesAgo * 60_000),
+      employee: { id: employeeId },
+      service: { duration },
+      customer: { firstName: `Kunde ${id}` },
+    });
+    const employee = (id: string, availability: unknown = null) => ({
+      id,
+      isActive: true,
+      availability,
+      user: { firstName: id.toUpperCase() },
+    });
+
+    afterEach(() => {
+      mockBookingRepository.find.mockReset();
+    });
+
+    it("estimates per employee line and the wait for a new customer", async () => {
+      mockEmployeesService.findAll.mockResolvedValue([employee("ola"), employee("kari")]);
+      mockBookingRepository.find
+        .mockResolvedValueOnce([queued("b1", "ola", 10, 30), queued("b2", "ola", 5, 20)])
+        // Ola finished his last customer 4 minutes ago, so b1 has been in the chair for 4 minutes.
+        .mockResolvedValueOnce([
+          { employee: { id: "ola" }, updatedAt: new Date(now - 4 * 60_000) },
+          { employee: { id: "ola" }, updatedAt: new Date(now - 20 * 60_000) },
+          { employee: { id: "kari" }, updatedAt: new Date(now - 30 * 60_000) },
+        ]);
 
       const result = await service.getUpcomingCount();
 
       expect(result.count).toBe(2);
-      expect(result.customers).toHaveLength(2);
-      expect(result.customers[1].estimatedWaitingTime).toBe(30); // First booking's duration
+      expect(result.customers).toEqual([
+        { firstName: "Kunde b1", estimatedWaitingTime: 0, employeeId: "ola" },
+        { firstName: "Kunde b2", estimatedWaitingTime: 26, employeeId: "ola" },
+      ]);
+      expect(result.staff).toEqual([
+        { id: "ola", firstName: "OLA" },
+        { id: "kari", firstName: "KARI" },
+      ]);
+      // Kari has nobody in line.
+      expect(result.estimatedWaitForNewCustomer).toBe(0);
+    });
+
+    it("counts only employees whose schedule covers now, unless nobody's does", async () => {
+      // A schedule whose only slot is empty: never working, whatever day the test runs.
+      const never = { monday: [{ start: "00:00", end: "00:00" }] };
+      mockEmployeesService.findAll.mockResolvedValue([employee("ola"), employee("per", never)]);
+      mockBookingRepository.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      expect((await service.getUpcomingCount()).staff.map((s) => s.id)).toEqual(["ola"]);
+
+      mockEmployeesService.findAll.mockResolvedValue([employee("per", never)]);
+      mockBookingRepository.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      expect((await service.getUpcomingCount()).staff.map((s) => s.id)).toEqual(["per"]);
+    });
+
+    it("has no estimate when no employee is active", async () => {
+      mockEmployeesService.findAll.mockResolvedValue([]);
+      mockBookingRepository.find.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+      expect((await service.getUpcomingCount()).estimatedWaitForNewCustomer).toBeNull();
     });
   });
 
@@ -762,8 +773,14 @@ describe("BookingsService", () => {
     const booking = (id: string, duration: number) => ({
       id,
       status: BookingStatus.CONFIRMED,
+      startTime: new Date(),
+      employee: { id: "ola" },
       customer: { firstName: `Kunde ${id}` },
       service: { name: "Klipp", duration },
+    });
+
+    beforeEach(() => {
+      mockEmployeesService.findAll.mockResolvedValue([{ id: "ola", isActive: true, availability: null, user: { firstName: "Ola" } }]);
     });
 
     afterEach(() => {
@@ -779,7 +796,7 @@ describe("BookingsService", () => {
 
     it("returns the position and the wait behind everyone ahead", async () => {
       mockBookingRepository.findOne.mockResolvedValueOnce(booking("b2", 30));
-      mockBookingRepository.find.mockResolvedValueOnce([booking("b1", 20), booking("b2", 30)]);
+      mockBookingRepository.find.mockResolvedValueOnce([booking("b1", 20), booking("b2", 30)]).mockResolvedValueOnce([]);
 
       await expect(service.getQueueTicket("b2")).resolves.toEqual({
         id: "b2",
@@ -793,7 +810,7 @@ describe("BookingsService", () => {
 
     it("has no position once the booking has left today's queue", async () => {
       mockBookingRepository.findOne.mockResolvedValueOnce({ ...booking("b2", 30), status: BookingStatus.COMPLETED });
-      mockBookingRepository.find.mockResolvedValueOnce([booking("b1", 20)]);
+      mockBookingRepository.find.mockResolvedValueOnce([booking("b1", 20)]).mockResolvedValueOnce([]);
 
       await expect(service.getQueueTicket("b2")).resolves.toMatchObject({
         status: BookingStatus.COMPLETED,

@@ -133,6 +133,20 @@ describe("run-seeds", () => {
       expect(result).toBe(true);
     });
 
+    it("skips sample bookings and orders in production", async () => {
+      const original = process.env.NODE_ENV;
+      process.env.NODE_ENV = "production";
+      try {
+        await runSeeds(mockDataSource);
+      } finally {
+        process.env.NODE_ENV = original ?? "test";
+      }
+
+      expect(createInitialData).toHaveBeenCalled();
+      expect(createSampleBookings).not.toHaveBeenCalled();
+      expect(createSampleOrders).not.toHaveBeenCalled();
+    });
+
     it("skips sample bookings and orders when bookings already exist", async () => {
       jest.mocked(mockDataSource.getRepository).mockReturnValueOnce({
         count: jest.fn().mockResolvedValue(5),

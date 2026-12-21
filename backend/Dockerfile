@@ -20,5 +20,6 @@ EXPOSE 3000
 # Run as the image's unprivileged user.
 USER node
 
-# Apply pending migrations, then start the API.
-CMD ["sh", "-c", "pnpm migration:run && node dist/main.js"]
+# Apply pending migrations, then start the API. `exec` replaces the shell, so
+# node receives SIGTERM on `docker compose down`/restarts and shuts down cleanly.
+CMD ["sh", "-c", "pnpm migration:run && exec node dist/main.js"]

@@ -39,9 +39,12 @@ describe("BookingsController", () => {
     customers: [
       {
         firstName: "John",
-        estimatedWaitingTime: 30
+        estimatedWaitingTime: 30,
+        employeeId: "employee-1",
       }
-    ]
+    ],
+    staff: [{ id: "employee-1", firstName: "Ola" }],
+    estimatedWaitForNewCustomer: 45,
   };
 
   const mockBookingsService = {

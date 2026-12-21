@@ -73,6 +73,12 @@ export function startOfNextOsloDay(date: Date = new Date()): Date {
   return startOfOsloDay(new Date(start.getTime() + 26 * 60 * MINUTE_MS));
 }
 
+/** The Oslo calendar date as YYYY-MM-DD (for closed days). */
+export function osloDateString(date: Date): string {
+  const { year, month, day } = osloParts(date);
+  return `${String(year)}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 /** The Oslo weekday and the minutes since Oslo midnight, for opening-hour checks. */
 export function osloWeekdayAndMinutes(date: Date): { weekday: DayName; minutes: number } {
   const { weekday, hour, minute } = osloParts(date);

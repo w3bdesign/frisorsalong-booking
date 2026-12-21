@@ -10,12 +10,15 @@ import BookingForm from '@/features/customer/components/BookingForm.vue'
 import PaymentForm from '@/features/customer/components/PaymentForm.vue'
 import PaymentReturnView from '@/features/customer/views/PaymentReturnView.vue'
 import QueueTicketView from '@/features/customer/views/QueueTicketView.vue'
+import PrivacyView from '@/features/customer/views/PrivacyView.vue'
 import TVDisplayView from '@/features/customer/views/TVDisplayView.vue'
 import LoginView from '@/features/admin/views/LoginView.vue'
 import DashboardView from '@/features/admin/views/DashboardView.vue'
 import BookingsView from '@/features/admin/views/BookingsView.vue'
 import OrdersView from '@/features/admin/views/OrdersView.vue'
 import EmployeesView from '@/features/admin/views/EmployeesView.vue'
+import PasswordView from '@/features/admin/views/PasswordView.vue'
+import SettingsView from '@/features/admin/views/SettingsView.vue'
 
 vi.mock('../admin-guard', () => ({ adminGuard: vi.fn(() => true) }))
 vi.mock('@/lib/api', () => ({ default: { get: vi.fn(), post: vi.fn() } }))
@@ -55,12 +58,15 @@ describe('router', () => {
     ['payment', PaymentForm],
     ['payment-return', PaymentReturnView],
     ['queue-ticket', QueueTicketView],
+    ['privacy', PrivacyView],
     ['tv-display', TVDisplayView],
     ['admin-login', LoginView],
     ['admin-dashboard', DashboardView],
     ['admin-bookings', BookingsView],
     ['admin-orders', OrdersView],
     ['admin-employees', EmployeesView],
+    ['admin-settings', SettingsView],
+    ['admin-password', PasswordView],
   ])('lazy-loads the %s route component', async (name, expected) => {
     await expect(load(named.get(name))).resolves.toBe(expected)
   })
@@ -81,6 +87,7 @@ describe('router', () => {
     expect(router.resolve('/booking').name).toBe('booking')
     expect(router.resolve('/payment/return').name).toBe('payment-return')
     expect(router.resolve('/tv-display').name).toBe('tv-display')
+    expect(router.resolve('/personvern').name).toBe('privacy')
     expect(router.resolve('/admin/employees').meta).toMatchObject({ admin: true, requiresAdmin: true })
   })
 

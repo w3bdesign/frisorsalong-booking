@@ -22,6 +22,10 @@ vi.mock('@/lib/app-config', () => ({ getPaymentMode: vi.fn() }))
 
 vi.mock('../../stores/queue', () => ({ useQueueStore: vi.fn() }))
 
+// A ref, as in the real store, so storeToRefs picks it up.
+const shopStatusStore = { status: ref<unknown>(null), fetchStatus: vi.fn() }
+vi.mock('../../stores/shop-status', () => ({ useShopStatusStore: () => shopStatusStore }))
+
 // Mock the stores
 vi.mock('../../stores/services', () => ({
   useServicesStore: vi.fn(),
@@ -75,6 +79,7 @@ describe('BookingForm', () => {
     queueStore.isJoining = false
     queueStore.error = null
     queueStore.joinQueue.mockReset()
+    shopStatusStore.status.value = null
   })
 
   it('shows message when no service is selected', () => {
@@ -179,22 +184,24 @@ describe('BookingForm', () => {
     expect(mockRouter.push).toHaveBeenCalledWith('/')
   })
 
-  it('adds the queue estimates to the selected service duration', () => {
+  it('shows the same wait as the front page and the TV', () => {
     vi.mocked(useDisplayStore).mockReturnValueOnce({
-      waitingSlots: [
-        { id: 'slot-1', estimatedTime: 15 },
-        { id: 'slot-2' },
-      ],
+      waitingSlots: [],
       waitingCount: null,
+      estimatedWaitForNewCustomer: 25,
       activeEmployees: [{ id: '1', name: 'Employee 1' }],
     } as unknown as ReturnType<typeof useDisplayStore>)
 
     const wrapper = mount(BookingForm)
 
-    // 15 (queue) + 0 (slot without estimate) + 30 (service)
-    expect(wrapper.text()).toContain('45 minutter')
+    expect(wrapper.text()).toContain('25 minutter')
     expect(wrapper.text()).toContain('0 personer venter')
-    expect(wrapper.text()).toContain('1 frisører på jobb')
+    expect(wrapper.text()).toContain('1 frisør på jobb')
+  })
+
+  it('shows zero minutes while the wait is unknown', () => {
+    const wrapper = mount(BookingForm)
+    expect(wrapper.text()).toContain('0 minutter')
   })
 
   it('omits an empty phone number and ignores submits without a name', async () => {
@@ -298,5 +305,17 @@ describe('BookingForm', () => {
     const wrapper = mount(BookingForm)
     await flushPromises()
     expect(wrapper.find('button[type="submit"]').text()).toBe('Fortsett til betaling')
+  })
+
+  it('shows the closed notice instead of the form when the salon does not take walk-ins', async () => {
+    shopStatusStore.status.value = { isOpen: false, acceptsWalkIns: false, nextOpening: null }
+    const wrapper = mount(BookingForm, { global: { mocks: { $router: mockRouter } } })
+    await flushPromises()
+
+    expect(shopStatusStore.fetchStatus).toHaveBeenCalled()
+    expect(wrapper.find('form').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Salongen er stengt nå')
+    await wrapper.find('button').trigger('click')
+    expect(mockRouter.push).toHaveBeenCalledWith('/')
   })
 })

@@ -4,7 +4,9 @@ import { createHmac, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import request from "supertest";
 import { DataSource } from "typeorm";
+import { WalkInRetentionService } from "../src/users/walk-in-retention.service";
 import { createValidationPipe } from "../src/config/validation";
+import { osloDateString } from "../src/config/time";
 
 /**
  * End-to-end tests against a real PostgreSQL database.
@@ -29,8 +31,6 @@ Object.assign(process.env, {
   DATABASE_URL: E2E_DATABASE_URL,
   DATABASE_SSL: process.env.E2E_DATABASE_SSL ?? "false",
   JWT_SECRET: randomUUID(),
-  // Most tests cover online payment; the queue tests switch to in_salon (ConfigService reads process.env per call).
-  PAYMENT_MODE: "online",
   PAYMENT_PROVIDER: "fake",
   FAKE_PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET,
   ADMIN_EMAIL: ADMIN.email,
@@ -39,6 +39,15 @@ Object.assign(process.env, {
   EMPLOYEE_PASSWORD: `E1!${randomUUID()}`,
   EMPLOYEE_PHONE: "+4712345678",
 });
+
+// Open around the clock, so the queue tests pass at any time of day; the
+// opening-hours tests set real hours themselves.
+const ALWAYS_OPEN = Object.fromEntries(
+  ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [
+    day,
+    { open: "00:00", close: "23:59" },
+  ]),
+);
 
 interface PaymentBody {
   id: string;
@@ -83,6 +92,14 @@ describe("Frisørsalong API (e2e)", () => {
     await app.init();
     server = app.getHttpServer() as Server;
     dataSource = app.get(DataSource);
+    // Set after startup on purpose: ConfigService serves the values validated at
+    // startup, and only keys missing there are read live from process.env. That
+    // lets most tests use online payment and the queue tests switch to in_salon.
+    process.env.PAYMENT_MODE = "online";
+    await dataSource.query(
+      `UPDATE shop_codes SET opening_hours = $1, last_join_minutes_before_close = 0`,
+      [JSON.stringify(ALWAYS_OPEN)],
+    );
 
     const services = await request(server).get("/api/services").expect(200);
     service = (services.body as ServiceBody[])[0];
@@ -283,6 +300,46 @@ describe("Frisørsalong API (e2e)", () => {
       expect((response.body as PaymentBody).status).toBe("captured");
     });
 
+    it("lets an employee complete a booking", async () => {
+      const started = await startPayment({ serviceId: service.id, firstName: "Ferdig" }).expect(201);
+      const bookingId = (started.body as PaymentBody).booking.id;
+      const login = await request(server)
+        .post("/api/auth/login")
+        .send({ email: "employee@e2e.test", password: process.env.EMPLOYEE_PASSWORD })
+        .expect(201);
+      const employeeToken = (login.body as { token: string }).token;
+
+      await request(server).put(`/api/bookings/${bookingId}/complete`).expect(401);
+      await request(server)
+        .put(`/api/bookings/${bookingId}/complete`)
+        .set("Authorization", `Bearer ${employeeToken}`)
+        .expect(200);
+      const [{ status }] = await dataSource.query<[{ status: string }]>(
+        `SELECT status FROM bookings WHERE id = $1`,
+        [bookingId],
+      );
+      expect(status).toBe("completed");
+    });
+
+    it("lets staff change their own password", async () => {
+      const change = (body: object, auth = `Bearer ${token}`) =>
+        request(server).patch("/api/auth/password").set("Authorization", auth).send(body);
+      const newPassword = `N2!${randomUUID()}`;
+
+      await change({ currentPassword: ADMIN.password, newPassword }, "").expect(401);
+      const wrong = await change({ currentPassword: "feil-passord", newPassword }).expect(400);
+      expect((wrong.body as { message: string }).message).toBe("Det nåværende passordet er feil");
+      const short = await change({ currentPassword: ADMIN.password, newPassword: "kort" }).expect(400);
+      expect((short.body as { message: string[] }).message).toContain("Det nye passordet må være minst 8 tegn langt");
+
+      await change({ currentPassword: ADMIN.password, newPassword }).expect(204);
+      await request(server).post("/api/auth/login").send(ADMIN).expect(401);
+      await request(server).post("/api/auth/login").send({ email: ADMIN.email, password: newPassword }).expect(201);
+
+      // Put it back for the tests that log in later.
+      await change({ currentPassword: newPassword, newPassword: ADMIN.password }).expect(204);
+    });
+
     it("lists upcoming bookings for staff only", async () => {
       await request(server).get("/api/bookings/upcoming").expect(401);
       await request(server)
@@ -400,6 +457,18 @@ describe("Frisørsalong API (e2e)", () => {
 
       const polled = await request(server).get(`/api/queue/${ticket.id}`).expect(200);
       expect(polled.body).toEqual(ticket);
+
+      // The TV and the front page use the same estimate as the ticket.
+      const queue = await request(server).get("/api/bookings/upcoming/count").expect(200);
+      const body = queue.body as {
+        customers: { firstName: string; estimatedWaitingTime: number; employeeId: string }[];
+        staff: { id: string; firstName: string }[];
+        estimatedWaitForNewCustomer: number | null;
+      };
+      const mine = body.customers.find((customer) => customer.firstName === "Ingrid");
+      expect(mine?.estimatedWaitingTime).toBe(ticket.estimatedWaitingTime);
+      expect(body.staff.map((employee) => employee.id)).toContain(mine?.employeeId);
+      expect(typeof body.estimatedWaitForNewCustomer).toBe("number");
     });
 
     it("answers in Norwegian for bad or unknown ids", async () => {
@@ -440,6 +509,78 @@ describe("Frisørsalong API (e2e)", () => {
     });
   });
 
+  describe("opening hours and salon settings", () => {
+    let adminToken: string;
+    const settings = (overrides: object = {}) => ({
+      shopName: "E2E-salong",
+      dailyBookingLimit: 100,
+      lastJoinMinutesBeforeClose: 0,
+      openingHours: ALWAYS_OPEN,
+      closedDates: [],
+      ...overrides,
+    });
+    const save = (body: object, token = adminToken) =>
+      request(server).put("/api/shop/settings").set("Authorization", `Bearer ${token}`).send(body);
+
+    beforeAll(async () => {
+      const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
+      adminToken = (login.body as { token: string }).token;
+    });
+
+    afterAll(async () => {
+      await save(settings()).expect(200);
+    });
+
+    it("tells the customer pages whether the salon takes walk-ins", async () => {
+      const response = await request(server).get("/api/shop/status").set("x-shop-code", "SHOP123").expect(200);
+      expect(response.body).toMatchObject({ isOpen: true, acceptsWalkIns: true, nextOpening: null });
+      await request(server).get("/api/shop/status").expect(401);
+    });
+
+    it("lets only admins read and change the settings", async () => {
+      const employee = await request(server)
+        .post("/api/auth/login")
+        .send({ email: "employee@e2e.test", password: process.env.EMPLOYEE_PASSWORD })
+        .expect(201);
+      const employeeToken = (employee.body as { token: string }).token;
+      await request(server).get("/api/shop/settings").set("Authorization", `Bearer ${employeeToken}`).expect(403);
+      await save(settings(), employeeToken).expect(403);
+
+      const saved = await save(settings({ closedDates: ["2027-01-01", "2026-12-25"] })).expect(200);
+      expect((saved.body as { closedDates: string[] }).closedDates).toEqual(["2026-12-25", "2027-01-01"]);
+      const read = await request(server).get("/api/shop/settings").set("Authorization", `Bearer ${adminToken}`).expect(200);
+      expect(read.body).toEqual(saved.body);
+    });
+
+    it("explains bad opening hours in Norwegian", async () => {
+      const backwards = await save(settings({ openingHours: { ...ALWAYS_OPEN, friday: { open: "17:00", close: "09:00" } } })).expect(400);
+      expect((backwards.body as { message: string }).message).toBe("Fredag: Åpningstiden må være før stengetiden");
+
+      const badFormat = await save(settings({ openingHours: { ...ALWAYS_OPEN, monday: { open: "9", close: "17:00" } } })).expect(400);
+      expect((badFormat.body as { message: string[] }).message).toContain("Mandag: Åpningstiden har ugyldig format");
+    });
+
+    it("turns walk-ins away on a closed day and says when it opens", async () => {
+      await save(settings({ closedDates: [osloDateString(new Date())] })).expect(200);
+
+      const status = await request(server).get("/api/shop/status").set("x-shop-code", "SHOP123").expect(200);
+      expect(status.body).toMatchObject({ isOpen: false, acceptsWalkIns: false });
+      expect((status.body as { nextOpening: { time: string } }).nextOpening.time).toBe("00:00");
+
+      process.env.PAYMENT_MODE = "in_salon";
+      try {
+        const refused = await request(server)
+          .post("/api/queue")
+          .set("x-shop-code", "SHOP123")
+          .send({ serviceId: service.id, firstName: "Stengt" })
+          .expect(409);
+        expect((refused.body as { message: string }).message).toBe("Salongen er stengt nå");
+      } finally {
+        process.env.PAYMENT_MODE = "online";
+      }
+    });
+  });
+
   // Last: it uses up this IP's registration allowance.
   describe("rate limiting", () => {
     it("answers 429 with a Norwegian message after too many registrations", async () => {
@@ -450,6 +591,41 @@ describe("Frisørsalong API (e2e)", () => {
       }
       expect(limited).toBeDefined();
       expect((limited?.body as { message: string }).message).toContain("For mange");
+    });
+  });
+
+  describe("walk-in retention", () => {
+    it("anonymises old walk-ins and keeps their bookings", async () => {
+      const started = await startPayment({
+        serviceId: service.id,
+        firstName: "Gammel",
+        phoneNumber: "+47 400 00 001",
+      }).expect(201);
+      const bookingId = (started.body as PaymentBody).booking.id;
+      const [{ customerId }] = await dataSource.query<[{ customerId: string }]>(
+        `SELECT customer_id AS "customerId" FROM bookings WHERE id = $1`,
+        [bookingId],
+      );
+      await dataSource.query(`UPDATE users SET "createdAt" = now() - interval '31 days' WHERE id = $1`, [customerId]);
+
+      const anonymised = await app.get(WalkInRetentionService).anonymiseOldWalkIns();
+
+      expect(anonymised).toBe(1);
+      const [customer] = await dataSource.query<[{ firstName: string; phoneNumber: string | null; email: string }]>(
+        `SELECT "firstName", "phoneNumber", email FROM users WHERE id = $1`,
+        [customerId],
+      );
+      expect(customer).toEqual({ firstName: "Anonym", phoneNumber: null, email: `anonym_${customerId}@temp.com` });
+      const [{ count }] = await dataSource.query<[{ count: string }]>(
+        `SELECT count(*) FROM bookings WHERE id = $1`,
+        [bookingId],
+      );
+      expect(count).toBe("1");
+      // Recent walk-ins and staff are untouched.
+      const [{ named }] = await dataSource.query<[{ named: string }]>(
+        `SELECT count(*) AS named FROM users WHERE "firstName" <> 'Anonym'`,
+      );
+      expect(Number(named)).toBeGreaterThan(1);
     });
   });
 

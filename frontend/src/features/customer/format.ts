@@ -18,3 +18,8 @@ const osloClock = new Intl.DateTimeFormat('nb-NO', {
 export function formatClock(date: Date): string {
   return osloClock.format(date)
 }
+
+/** "1 frisør på jobb", "2 frisører på jobb". */
+export function staffOnDuty(count: number): string {
+  return `${count} ${count === 1 ? 'frisør' : 'frisører'} på jobb`
+}

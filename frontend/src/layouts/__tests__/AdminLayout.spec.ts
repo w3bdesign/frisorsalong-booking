@@ -19,6 +19,8 @@ const makeRouter = (): Router =>
       { path: '/admin/bookings', name: 'admin-bookings', component: Page('bookings') },
       { path: '/admin/orders', name: 'admin-orders', component: Page('orders') },
       { path: '/admin/employees', name: 'admin-employees', component: Page('employees') },
+      { path: '/admin/settings', name: 'admin-settings', component: Page('settings') },
+      { path: '/admin/password', name: 'admin-password', component: Page('password') },
     ],
   })
 
@@ -53,7 +55,7 @@ const mountLayout = async (auth: { isAuthenticated: boolean; role?: Role }, path
 }
 
 const desktopLabels = (wrapper: Awaited<ReturnType<typeof mountLayout>>['wrapper']) =>
-  wrapper.findAll('.sm\\:flex a').map((a) => a.text())
+  wrapper.findAll('.lg\\:flex a').map((a) => a.text())
 
 describe('AdminLayout', () => {
   beforeEach(() => {
@@ -70,27 +72,29 @@ describe('AdminLayout', () => {
     const { wrapper } = await mountLayout({ isAuthenticated: true, role: 'employee' })
 
     expect(wrapper.text()).toContain('Admin Kontrollpanel')
-    expect(desktopLabels(wrapper)).toEqual(['Kontrollpanel', 'Bestillinger', 'Ordre'])
+    expect(desktopLabels(wrapper)).toEqual(['Kontrollpanel', 'Bestillinger', 'Ordre', 'Passord'])
     expect(wrapper.find('[data-test="mobile-nav"]').findAll('a').map((a) => a.text())).toEqual([
       'Kontrollpanel',
       'Bestillinger',
       'Ordre',
+      'Passord',
     ])
   })
 
-  it('adds the "Ansatte" tab for admins in both rows', async () => {
+  it('adds the "Ansatte" and "Innstillinger" tabs for admins in both rows', async () => {
     const { wrapper } = await mountLayout({ isAuthenticated: true, role: 'admin' })
 
-    expect(desktopLabels(wrapper)).toEqual(['Kontrollpanel', 'Bestillinger', 'Ordre', 'Ansatte'])
+    expect(desktopLabels(wrapper)).toEqual(['Kontrollpanel', 'Bestillinger', 'Ordre', 'Ansatte', 'Innstillinger', 'Passord'])
     const mobile = wrapper.find('[data-test="mobile-nav"]').findAll('a')
     expect(mobile.map((a) => a.text())).toContain('Ansatte')
     expect(mobile.find((a) => a.text() === 'Ansatte')?.attributes('href')).toBe('/admin/employees')
+    expect(mobile.find((a) => a.text() === 'Innstillinger')?.attributes('href')).toBe('/admin/settings')
   })
 
   it('highlights the current tab in both rows', async () => {
     const { wrapper } = await mountLayout({ isAuthenticated: true, role: 'admin' }, '/admin/orders')
 
-    const desktop = wrapper.findAll('.sm\\:flex a')
+    const desktop = wrapper.findAll('.lg\\:flex a')
     const current = desktop.filter((a) => a.attributes('aria-current') === 'page')
     expect(current.map((a) => a.text())).toEqual(['Ordre'])
     expect(current[0].classes()).toContain('border-primary-500')

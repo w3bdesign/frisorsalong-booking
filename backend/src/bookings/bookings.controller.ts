@@ -127,7 +127,7 @@ export class BookingsController {
 
   @Put(":id/complete")
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.ADMIN)
+  @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async complete(
     @Param("id", parseUuid()) id: string
   ): Promise<Order> {

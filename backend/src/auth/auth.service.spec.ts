@@ -3,7 +3,7 @@ import { JwtService } from "@nestjs/jwt";
 import { AuthService } from "./auth.service";
 import { UsersService } from "../users/users.service";
 import { UserRole } from "../users/entities/user.entity";
-import { InternalServerErrorException } from "@nestjs/common";
+import { BadRequestException, InternalServerErrorException } from "@nestjs/common";
 
 import * as bcrypt from "bcrypt";
 
@@ -27,6 +27,8 @@ describe("AuthService", () => {
   const mockUsersService = {
     findByEmail: jest.fn().mockImplementation(() => Promise.resolve(null)),
     create: jest.fn().mockImplementation(() => Promise.resolve(mockUser)),
+    findOne: jest.fn(),
+    update: jest.fn(),
   };
 
   const mockJwtService = {
@@ -164,6 +166,43 @@ describe("AuthService", () => {
 
       await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
       await expect(promise).rejects.toThrow("Feil under innlogging");
+    });
+  });
+
+  describe("changePassword", () => {
+    const dto = { currentPassword: "gammeltpassord", newPassword: "nyttpassord1" };
+
+    beforeEach(() => {
+      mockUsersService.findOne.mockResolvedValue(mockUser);
+    });
+
+    it("stores a hash of the new password", async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+      (bcrypt.hash as jest.Mock).mockResolvedValue("newHash");
+
+      await service.changePassword("1", dto);
+
+      expect(bcrypt.compare).toHaveBeenCalledWith("gammeltpassord", "hashedPassword");
+      expect(bcrypt.hash).toHaveBeenCalledWith("nyttpassord1", 10);
+      expect(mockUsersService.update).toHaveBeenCalledWith("1", { password: "newHash" });
+    });
+
+    it("refuses a wrong current password with 400, not 401", async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      await expect(service.changePassword("1", dto)).rejects.toThrow(
+        new BadRequestException("Det nåværende passordet er feil"),
+      );
+      expect(mockUsersService.update).not.toHaveBeenCalled();
+    });
+
+    it("refuses to keep the same password", async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+      await expect(
+        service.changePassword("1", { currentPassword: "nyttpassord1", newPassword: "nyttpassord1" }),
+      ).rejects.toThrow("Det nye passordet må være forskjellig fra det gamle");
+      expect(mockUsersService.update).not.toHaveBeenCalled();
     });
   });
 });

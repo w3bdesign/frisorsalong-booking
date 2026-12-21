@@ -7,6 +7,11 @@
       <button @click="$router.push('/')" class="btn-secondary">Se tjenester</button>
     </div>
 
+    <div v-else-if="shopStatus && !shopStatus.acceptsWalkIns" class="space-y-6 text-center">
+      <ClosedNotice :status="shopStatus" />
+      <button @click="$router.push('/')" class="btn-secondary">Se tjenester</button>
+    </div>
+
     <form v-else @submit.prevent="handleSubmit" class="space-y-8">
       <!-- Service Summary -->
       <div class="card bg-linear-to-br from-white to-gray-50">
@@ -36,7 +41,7 @@
               <p class="text-gray-600 mt-1">{{ displayStore.waitingCount ?? 0 }} personer venter</p>
             </div>
             <div class="text-sm text-gray-500">
-              {{ displayStore.activeEmployees.length }} frisører på jobb
+              {{ staffOnDuty(displayStore.activeEmployees.length) }}
             </div>
           </div>
         </div>
@@ -69,8 +74,13 @@
             autocomplete="tel"
             v-model="phoneNumber"
             placeholder="+47 XXX XX XXX"
+            aria-describedby="booking-privacy"
             class="input text-lg"
           />
+          <p id="booking-privacy" class="mt-2 text-sm text-gray-600">
+            Vi bruker navnet og nummeret bare til køen. Etter 30 dager slettes de.
+            <router-link to="/personvern" class="text-primary-700 underline">Les mer om personvern</router-link>
+          </p>
         </div>
       </div>
 
@@ -88,6 +98,7 @@
 </template>
 
 <script setup lang="ts">
+import { staffOnDuty } from '../format'
 import { ref, computed, onMounted } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
@@ -95,6 +106,8 @@ import { useServicesStore } from '../stores/services'
 import { useBookingStore } from '../stores/booking'
 import { useDisplayStore } from '../stores/display'
 import { useQueueStore } from '../stores/queue'
+import { useShopStatusStore } from '../stores/shop-status'
+import ClosedNotice from './ClosedNotice.vue'
 import { getPaymentMode, type PaymentMode } from '@/lib/app-config'
 import { extractErrorMessage } from '@/lib/errors'
 
@@ -103,6 +116,8 @@ const servicesStore = useServicesStore()
 const bookingStore = useBookingStore()
 const displayStore = useDisplayStore()
 const queueStore = useQueueStore()
+const shopStatusStore = useShopStatusStore()
+const { status: shopStatus } = storeToRefs(shopStatusStore)
 
 const { selectedService } = storeToRefs(servicesStore)
 
@@ -110,18 +125,8 @@ const { selectedService } = storeToRefs(servicesStore)
 const firstName = ref('')
 const phoneNumber = ref('')
 
-// Calculate wait time based on queue and selected service
-const calculateWaitTime = computed(() => {
-  if (!selectedService.value || !displayStore.waitingSlots.length) return 0
-
-  // Base wait time from current queue
-  const queueWaitTime = displayStore.waitingSlots.reduce((total, slot) => {
-    return total + (slot.estimatedTime ?? 0)
-  }, 0)
-
-  // Add selected service duration
-  return queueWaitTime + selectedService.value.duration
-})
+// The same estimate the front page and the TV show: the wait for someone joining now.
+const calculateWaitTime = computed(() => displayStore.estimatedWaitForNewCustomer ?? 0)
 
 // How walk-ins pay decides what the button does; null until the API has answered.
 const paymentMode = ref<PaymentMode | null>(null)
@@ -135,6 +140,7 @@ const submitLabel = computed(() => {
 })
 
 onMounted(() => {
+  void shopStatusStore.fetchStatus()
   // A failure here is retried on submit.
   getPaymentMode().then(
     (mode) => {

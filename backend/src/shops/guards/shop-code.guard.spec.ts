@@ -1,4 +1,5 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { DEFAULT_OPENING_HOURS } from "../opening-hours";
 import { ShopCodeGuard } from './shop-code.guard';
 import { ShopsService } from '../shops.service';
 import { Test } from '@nestjs/testing';
@@ -21,6 +22,9 @@ const createMockShopCode = (overrides: Partial<ShopCode> = {}): ShopCode => ({
   dailyBookingLimit: 100,
   todayBookingCount: 0,
   lastBookingTime: new Date(),
+  openingHours: DEFAULT_OPENING_HOURS,
+  closedDates: [],
+  lastJoinMinutesBeforeClose: 30,
   createdAt: new Date(),
   updatedAt: new Date(),
   ...overrides,

@@ -1,10 +1,24 @@
 import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { EntityManager, Repository } from "typeorm";
-import { DAILY_LIMIT_MESSAGE, ShopsService } from "./shops.service";
+import {
+  DAILY_LIMIT_MESSAGE,
+  QUEUE_CLOSED_TODAY_MESSAGE,
+  SALON_CLOSED_MESSAGE,
+  ShopsService,
+} from "./shops.service";
 import { ShopCode } from "./entities/shop-code.entity";
-import { HttpException, HttpStatus, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { startOfOsloDay } from "../config/time";
+import { DEFAULT_OPENING_HOURS } from "./opening-hours";
+import { UpdateShopSettingsDto } from "./dto/shop-settings.dto";
 
 describe("ShopsService", () => {
   let service: ShopsService;
@@ -116,6 +130,9 @@ describe("ShopsService", () => {
         todayBookingCount: 0,
         dailyBookingLimit: 100,
         lastBookingTime: null,
+        openingHours: DEFAULT_OPENING_HOURS,
+        closedDates: [],
+        lastJoinMinutesBeforeClose: 30,
         createdAt: new Date(),
         updatedAt: new Date(),
         shopName: data.shopName ?? "Test Shop"
@@ -149,16 +166,119 @@ describe("ShopsService", () => {
     });
   });
 
-  describe("updateDailyLimit", () => {
-    it("should update daily booking limit", async () => {
-      mockRepository.update.mockResolvedValue({ affected: 1 });
+  // Oslo is UTC+1 in February: 2026-02-09 is a Monday.
+  const shop = {
+    id: "shop-1",
+    shopName: "Frisørsalong",
+    dailyBookingLimit: 100,
+    lastJoinMinutesBeforeClose: 30,
+    openingHours: DEFAULT_OPENING_HOURS,
+    closedDates: [] as string[],
+  } as ShopCode;
 
-      await service.updateDailyLimit("TEST123", 200);
+  describe("statusOf", () => {
+    it("adds the name and hours to the opening status", () => {
+      expect(service.statusOf(shop, new Date("2026-02-09T09:00:00Z"))).toEqual({
+        shopName: "Frisørsalong",
+        openingHours: DEFAULT_OPENING_HOURS,
+        isOpen: true,
+        acceptsWalkIns: true,
+        closesAt: "17:00",
+        joinUntil: "16:30",
+        nextOpening: null,
+      });
+    });
 
-      expect(mockRepository.update).toHaveBeenCalledWith(
-        { code: "TEST123" },
-        { dailyBookingLimit: 200 }
+    it("defaults to now", () => {
+      expect(service.statusOf(shop).shopName).toBe("Frisørsalong");
+    });
+  });
+
+  describe("assertAcceptsWalkIns", () => {
+    it("lets walk-ins in during opening hours", () => {
+      expect(() => { service.assertAcceptsWalkIns(shop, new Date("2026-02-09T09:00:00Z")); }).not.toThrow();
+    });
+
+    it("refuses them when the salon is closed", () => {
+      expect(() => { service.assertAcceptsWalkIns(shop, new Date("2026-02-09T20:00:00Z")); }).toThrow(
+        new ConflictException(SALON_CLOSED_MESSAGE),
       );
+    });
+
+    it("refuses them just before closing time", () => {
+      expect(() => { service.assertAcceptsWalkIns(shop, new Date("2026-02-09T15:45:00Z")); }).toThrow(
+        new ConflictException(QUEUE_CLOSED_TODAY_MESSAGE),
+      );
+    });
+
+    it("defaults to now", () => {
+      jest.useFakeTimers().setSystemTime(new Date("2026-02-09T20:00:00Z"));
+      try {
+        expect(() => {
+          service.assertAcceptsWalkIns(shop);
+        }).toThrow(SALON_CLOSED_MESSAGE);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
+  describe("settings", () => {
+    const dto = (overrides: Partial<UpdateShopSettingsDto> = {}): UpdateShopSettingsDto => ({
+      shopName: "Ny salong",
+      dailyBookingLimit: 50,
+      lastJoinMinutesBeforeClose: 15,
+      openingHours: { monday: { open: "08:00", close: "16:00" }, tuesday: null },
+      closedDates: ["2026-12-25", "2026-12-24", "2026-12-25"],
+      ...overrides,
+    });
+
+    it("reads the oldest active shop's settings", async () => {
+      mockRepository.findOne.mockResolvedValueOnce(shop);
+
+      await expect(service.getSettings()).resolves.toEqual({
+        shopName: "Frisørsalong",
+        dailyBookingLimit: 100,
+        lastJoinMinutesBeforeClose: 30,
+        openingHours: DEFAULT_OPENING_HOURS,
+        closedDates: [],
+      });
+      expect(mockRepository.findOne).toHaveBeenCalledWith({ where: { isActive: true }, order: { createdAt: "ASC" } });
+    });
+
+    it("answers 404 when there is no active shop", async () => {
+      mockRepository.findOne.mockResolvedValueOnce(null);
+      await expect(service.getSettings()).rejects.toThrow(new NotFoundException("Fant ingen aktiv salong"));
+    });
+
+    it("saves every day (missing days closed) and sorted, unique closed dates", async () => {
+      mockRepository.findOne.mockResolvedValueOnce({ ...shop });
+      mockRepository.save.mockImplementationOnce((saved: ShopCode) => Promise.resolve(saved));
+
+      const result = await service.updateSettings(dto());
+
+      expect(result).toEqual({
+        shopName: "Ny salong",
+        dailyBookingLimit: 50,
+        lastJoinMinutesBeforeClose: 15,
+        openingHours: {
+          monday: { open: "08:00", close: "16:00" },
+          tuesday: null,
+          wednesday: null,
+          thursday: null,
+          friday: null,
+          saturday: null,
+          sunday: null,
+        },
+        closedDates: ["2026-12-24", "2026-12-25"],
+      });
+    });
+
+    it("refuses a day that closes before it opens, naming the day", async () => {
+      await expect(
+        service.updateSettings(dto({ openingHours: { friday: { open: "17:00", close: "09:00" } } })),
+      ).rejects.toThrow(new BadRequestException("Fredag: Åpningstiden må være før stengetiden"));
+      expect(mockRepository.save).not.toHaveBeenCalled();
     });
   });
 });

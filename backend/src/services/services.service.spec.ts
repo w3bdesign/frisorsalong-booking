@@ -65,7 +65,8 @@ describe("ServicesService", () => {
 
       const result = await service.findAll();
       expect(result).toEqual(mockServices);
-      expect(mockServiceRepository.find).toHaveBeenCalled();
+      // Deactivated services stay for old bookings but are not offered
+      expect(mockServiceRepository.find).toHaveBeenCalledWith({ where: { isActive: true } });
     });
 
     it("should return empty array when no services exist", async () => {

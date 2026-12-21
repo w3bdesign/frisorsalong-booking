@@ -30,6 +30,7 @@ describe("AuthController", () => {
   const mockAuthService = {
     register: jest.fn().mockImplementation(() => Promise.resolve(mockAuthResponse)),
     login: jest.fn().mockImplementation(() => Promise.resolve(mockAuthResponse)),
+    changePassword: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -116,6 +117,16 @@ describe("AuthController", () => {
       expect(result).toEqual(userWithPassword);
       // In practice the JwtStrategy never includes password in the user object
       // The guard ensures only authenticated users reach this endpoint
+    });
+  });
+
+  describe("changePassword", () => {
+    it("changes the signed-in user's own password", async () => {
+      const dto = { currentPassword: "gammeltpassord", newPassword: "nyttpassord1" };
+
+      await expect(controller.changePassword(mockUser, dto)).resolves.toBeUndefined();
+
+      expect(mockAuthService.changePassword).toHaveBeenCalledWith("1", dto);
     });
   });
 });

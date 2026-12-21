@@ -1,0 +1,81 @@
+# Production on one server, on top of the base file:
+#
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+#
+# Only Caddy is reachable from outside (ports 80/443); it terminates HTTPS and
+# forwards to nginx, which forwards /api to the backend. Paths below are
+# relative to the repository root (the first compose file's folder).
+services:
+  db:
+    restart: unless-stopped
+
+  backend:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      PUBLIC_APP_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      # Caddy and nginx are in front of the API: rate limits use the real client IP.
+      TRUST_PROXY: "2"
+
+  frontend:
+    restart: unless-stopped
+    ports: !reset []
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+
+  # Dumps the database when it starts and then every 24 hours into ./backups,
+  # keeping 14 days. Copy that folder off the server too (see DOCS/DEPLOY.md).
+  backup:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-frisor}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-frisor}
+      TZ: Europe/Oslo
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          file="/backups/frisor-$$(date +%Y-%m-%d_%H%M).sql.gz"
+          if pg_dump --no-owner --no-privileges | gzip > "$$file.tmp"; then
+            mv "$$file.tmp" "$$file" && echo "backup ok: $$file"
+          else
+            rm -f "$$file.tmp" && echo "backup FAILED" >&2
+          fi
+          find /backups -name 'frisor-*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done
+
+volumes:
+  caddy_data:
+  caddy_config:

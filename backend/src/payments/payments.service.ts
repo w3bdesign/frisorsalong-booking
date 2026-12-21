@@ -15,6 +15,7 @@ import { isUniqueViolation } from "../shared/database-errors";
 import { BookingsService } from "../bookings/bookings.service";
 import { Booking, BookingStatus } from "../bookings/entities/booking.entity";
 import { ShopCode } from "../shops/entities/shop-code.entity";
+import { ShopsService } from "../shops/shops.service";
 import { StartPaymentDto } from "./dto/start-payment.dto";
 import { PaymentResponseDto } from "./dto/payment-response.dto";
 import {
@@ -53,6 +54,7 @@ export class PaymentsService {
     @InjectRepository(Payment)
     private readonly paymentRepository: Repository<Payment>,
     private readonly bookingsService: BookingsService,
+    private readonly shopsService: ShopsService,
     @Inject(PAYMENT_PROVIDER)
     private readonly provider: PaymentProvider,
     private readonly configService: ConfigService,
@@ -78,6 +80,7 @@ export class PaymentsService {
       const existing = await this.findByIdempotencyKey(idempotencyKey);
       if (existing) return this.replay(existing, dto);
     }
+    this.shopsService.assertAcceptsWalkIns(shop);
 
     let payment: Payment;
     try {

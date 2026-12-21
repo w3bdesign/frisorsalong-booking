@@ -1,11 +1,23 @@
-import { HttpException, HttpStatus, Injectable, UnauthorizedException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, Repository } from "typeorm";
 import { randomBytes } from "node:crypto";
 import { ShopCode } from "./entities/shop-code.entity";
-import { startOfOsloDay } from "../config/time";
+import { DAY_NAMES, startOfOsloDay } from "../config/time";
+import { DAY_LABELS, OpeningHours, invalidDay, openingStatus } from "./opening-hours";
+import { ShopSettingsDto, ShopStatusDto, UpdateShopSettingsDto } from "./dto/shop-settings.dto";
 
 export const DAILY_LIMIT_MESSAGE = "Dagens grense for bestillinger er nådd";
+export const SALON_CLOSED_MESSAGE = "Salongen er stengt nå";
+export const QUEUE_CLOSED_TODAY_MESSAGE = "Køen er stengt for i dag";
 
 @Injectable()
 export class ShopsService {
@@ -72,10 +84,64 @@ export class ShopsService {
     await this.shopCodeRepository.update({ code }, { isActive: false });
   }
 
-  async updateDailyLimit(code: string, limit: number): Promise<void> {
-    await this.shopCodeRepository.update(
-      { code },
-      { dailyBookingLimit: limit }
-    );
+  /** Opening status for the customer pages. */
+  statusOf(shop: ShopCode, now: Date = new Date()): ShopStatusDto {
+    return { shopName: shop.shopName, openingHours: shop.openingHours, ...openingStatus(shop, now) };
   }
+
+  /** Refuses new walk-ins when the salon is closed or about to close. */
+  assertAcceptsWalkIns(shop: ShopCode, now: Date = new Date()): void {
+    const status = openingStatus(shop, now);
+    if (!status.acceptsWalkIns) {
+      throw new ConflictException(status.isOpen ? QUEUE_CLOSED_TODAY_MESSAGE : SALON_CLOSED_MESSAGE);
+    }
+  }
+
+  /** The salon's settings. The app serves one salon: the oldest active shop code. */
+  async getSettings(): Promise<ShopSettingsDto> {
+    return toSettings(await this.primaryShop());
+  }
+
+  async updateSettings(dto: UpdateShopSettingsDto): Promise<ShopSettingsDto> {
+    // Only the open/close times are kept; a missing day is closed.
+    const openingHours = Object.fromEntries(
+      DAY_NAMES.map((day) => {
+        const hours = dto.openingHours[day];
+        return [day, hours ? { open: hours.open, close: hours.close } : null];
+      }),
+    ) as OpeningHours;
+    const badDay = invalidDay(openingHours);
+    if (badDay) {
+      throw new BadRequestException(`${DAY_LABELS[badDay]}: Åpningstiden må være før stengetiden`);
+    }
+
+    const shop = await this.primaryShop();
+    shop.shopName = dto.shopName;
+    shop.dailyBookingLimit = dto.dailyBookingLimit;
+    shop.lastJoinMinutesBeforeClose = dto.lastJoinMinutesBeforeClose;
+    shop.openingHours = openingHours;
+    shop.closedDates = [...new Set(dto.closedDates)].sort((a, b) => a.localeCompare(b));
+    return toSettings(await this.shopCodeRepository.save(shop));
+  }
+
+  private async primaryShop(): Promise<ShopCode> {
+    const shop = await this.shopCodeRepository.findOne({
+      where: { isActive: true },
+      order: { createdAt: "ASC" },
+    });
+    if (!shop) {
+      throw new NotFoundException("Fant ingen aktiv salong");
+    }
+    return shop;
+  }
+}
+
+function toSettings(shop: ShopCode): ShopSettingsDto {
+  return {
+    shopName: shop.shopName,
+    dailyBookingLimit: shop.dailyBookingLimit,
+    lastJoinMinutesBeforeClose: shop.lastJoinMinutesBeforeClose,
+    openingHours: shop.openingHours,
+    closedDates: shop.closedDates,
+  };
 }

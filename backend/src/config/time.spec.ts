@@ -1,5 +1,6 @@
 import {
   DAY_NAMES,
+  osloDateString,
   osloWeekdayAndMinutes,
   startOfNextOsloDay,
   startOfOsloDay,
@@ -62,5 +63,13 @@ describe("osloWeekdayAndMinutes", () => {
       osloWeekdayAndMinutes(at(`2026-02-${String(8 + i).padStart(2, "0")}T12:00:00Z`)).weekday,
     );
     expect(new Set(names)).toEqual(new Set(DAY_NAMES));
+  });
+});
+
+describe("osloDateString", () => {
+  it("uses the Oslo calendar date, which can be a day ahead of UTC", () => {
+    expect(osloDateString(at("2026-01-15T22:59:00Z"))).toBe("2026-01-15");
+    expect(osloDateString(at("2026-01-15T23:30:00Z"))).toBe("2026-01-16");
+    expect(osloDateString(at("2026-07-01T22:30:00Z"))).toBe("2026-07-02");
   });
 });

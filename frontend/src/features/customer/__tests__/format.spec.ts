@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatPrice } from '../format'
+import { formatPrice, staffOnDuty } from '../format'
 
 const nok = (value: number) =>
   new Intl.NumberFormat('nb-NO', { style: 'currency', currency: 'NOK' }).format(value)
@@ -13,5 +13,13 @@ describe('formatPrice', () => {
     ['not a number', nok(0)],
   ])('formats %p', (input, expected) => {
     expect(formatPrice(input)).toBe(expected)
+  })
+})
+
+describe('staffOnDuty', () => {
+  it('uses the singular for one hairdresser', () => {
+    expect(staffOnDuty(1)).toBe('1 frisør på jobb')
+    expect(staffOnDuty(0)).toBe('0 frisører på jobb')
+    expect(staffOnDuty(3)).toBe('3 frisører på jobb')
   })
 })

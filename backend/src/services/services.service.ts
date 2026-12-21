@@ -22,8 +22,9 @@ export class ServicesService {
     return service;
   }
 
+  /** The services customers can choose; deactivated ones are kept for old bookings but hidden. */
   findAll(): Promise<Service[]> {
-    return this.serviceRepository.find();
+    return this.serviceRepository.find({ where: { isActive: true } });
   }
 
   findByEmployee(employeeId: string): Promise<Service[]> {
