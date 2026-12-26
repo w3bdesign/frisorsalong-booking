@@ -4,7 +4,7 @@
 # Secrets have no defaults: copy .env.example to .env and fill it in first.
 services:
   db:
-    image: postgres:18
+    image: postgres:19
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-frisor}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
