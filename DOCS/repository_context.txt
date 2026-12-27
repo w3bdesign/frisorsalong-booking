@@ -12160,86 +12160,6 @@ export class AppController {
 }
 ````
 
-## File: deploy/docker-compose.prod.yml
-````yaml
-# Production on one server, on top of the base file:
-#
-#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
-#
-# Only Caddy is reachable from outside (ports 80/443); it terminates HTTPS and
-# forwards to nginx, which forwards /api to the backend. Paths below are
-# relative to the repository root (the first compose file's folder).
-services:
-  db:
-    restart: unless-stopped
-  backend:
-    restart: unless-stopped
-    ports: !reset []
-    environment:
-      PUBLIC_APP_URL: https://${DOMAIN:?Set DOMAIN in .env}
-      # Caddy and nginx are in front of the API: rate limits use the real client IP.
-      TRUST_PROXY: "2"
-  frontend:
-    restart: unless-stopped
-    ports: !reset []
-    depends_on:
-      backend:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-  caddy:
-    image: caddy:2.11-alpine
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
-    volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      frontend:
-        condition: service_healthy
-  # Dumps the database when it starts and then every 24 hours into ./backups,
-  # keeping 14 days. Copy that folder off the server too (see DOCS/DEPLOY.md).
-  backup:
-    image: postgres:18
-    restart: unless-stopped
-    environment:
-      PGHOST: db
-      PGUSER: ${POSTGRES_USER:-frisor}
-      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      PGDATABASE: ${POSTGRES_DB:-frisor}
-      TZ: Europe/Oslo
-    volumes:
-      - ./backups:/backups
-    depends_on:
-      db:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        while true; do
-          file="/backups/frisor-$$(date +%Y-%m-%d_%H%M).sql.gz"
-          if pg_dump --no-owner --no-privileges | gzip > "$$file.tmp"; then
-            mv "$$file.tmp" "$$file" && echo "backup ok: $$file"
-          else
-            rm -f "$$file.tmp" && echo "backup FAILED" >&2
-          fi
-          find /backups -name 'frisor-*.sql.gz' -mtime +14 -delete
-          sleep 86400
-        done
-volumes:
-  caddy_data:
-  caddy_config:
-````
-
 ## File: DOCS/DEPLOY.md
 ````markdown
 # Deploying for one salon
@@ -14755,120 +14675,6 @@ Already in place:
 - Automated deployment from CI.
 - A shared rate-limit store (e.g. Redis) when running more than one API instance.
 - Redis caching for frequent reads. `REDIS_*` and `CACHE_TTL` in `backend/.env.example` are unused placeholders until then.
-````
-
-## File: .github/workflows/codecov.yml
-````yaml
-name: CI
-on:
-  # Pull requests run CI once through pull_request; push only covers main (Codecov's base).
-  push:
-    branches: [main]
-    paths:
-      - "backend/**"
-      - "frontend/**"
-      - ".github/workflows/codecov.yml"
-  pull_request:
-    paths:
-      - "backend/**"
-      - "frontend/**"
-      - ".github/workflows/codecov.yml"
-jobs:
-  backend:
-    name: Backend - lint, test, e2e, build
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: frisor
-          # Throwaway database that only this job can reach, so it needs no credentials.
-          POSTGRES_HOST_AUTH_METHOD: trust
-          POSTGRES_DB: frisor_e2e
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U frisor -d frisor_e2e"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    defaults:
-      run:
-        working-directory: ./backend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 12
-          run_install: false
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-          cache: pnpm
-          cache-dependency-path: backend/pnpm-lock.yaml
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Lint
-        run: pnpm lint:strict
-      - name: Test with coverage
-        run: pnpm test
-      - name: End-to-end tests (real PostgreSQL)
-        run: pnpm test:e2e
-        env:
-          E2E_DATABASE_URL: postgresql://frisor@localhost:5432/frisor_e2e
-      - name: Build
-        run: pnpm build
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          directory: ./backend/coverage
-          flags: backend
-          fail_ci_if_error: true
-  frontend:
-    name: Frontend - type-check, lint, test, build
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: ./frontend
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-        with:
-          version: 12
-          run_install: false
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: "26"
-          cache: pnpm
-          cache-dependency-path: frontend/pnpm-lock.yaml
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Type-check
-        run: pnpm type-check
-      - name: Lint
-        run: pnpm lint:check
-      - name: Test with coverage
-        run: pnpm test:coverage
-      - name: Build
-        run: pnpm build-only
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          directory: ./frontend/coverage
-          flags: frontend
-          fail_ci_if_error: true
 ````
 
 ## File: backend/src/auth/decorators/get-user.decorator.spec.ts
@@ -17913,6 +17719,86 @@ export default [
 ];
 ````
 
+## File: deploy/docker-compose.prod.yml
+````yaml
+# Production on one server, on top of the base file:
+#
+#   docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml up -d --build
+#
+# Only Caddy is reachable from outside (ports 80/443); it terminates HTTPS and
+# forwards to nginx, which forwards /api to the backend. Paths below are
+# relative to the repository root (the first compose file's folder).
+services:
+  db:
+    restart: unless-stopped
+  backend:
+    restart: unless-stopped
+    ports: !reset []
+    environment:
+      PUBLIC_APP_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      # Caddy and nginx are in front of the API: rate limits use the real client IP.
+      TRUST_PROXY: "2"
+  frontend:
+    restart: unless-stopped
+    ports: !reset []
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      frontend:
+        condition: service_healthy
+  # Dumps the database when it starts and then every 24 hours into ./backups,
+  # keeping 14 days. Copy that folder off the server too (see DOCS/DEPLOY.md).
+  backup:
+    image: postgres:19
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-frisor}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-frisor}
+      TZ: Europe/Oslo
+    volumes:
+      - ./backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          file="/backups/frisor-$$(date +%Y-%m-%d_%H%M).sql.gz"
+          if pg_dump --no-owner --no-privileges | gzip > "$$file.tmp"; then
+            mv "$$file.tmp" "$$file" && echo "backup ok: $$file"
+          else
+            rm -f "$$file.tmp" && echo "backup FAILED" >&2
+          fi
+          find /backups -name 'frisor-*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done
+volumes:
+  caddy_data:
+  caddy_config:
+````
+
 ## File: frontend/src/features/admin/components/__tests__/BookingEditModal.spec.ts
 ````typescript
 import { describe, it, expect, vi } from 'vitest'
@@ -20824,6 +20710,120 @@ docker-compose.yml      full local stack
 ## License
 
 GNU Affero General Public License v3.0 (AGPL-3.0) – see [LICENSE](LICENSE).
+````
+
+## File: .github/workflows/codecov.yml
+````yaml
+name: CI
+on:
+  # Pull requests run CI once through pull_request; push only covers main (Codecov's base).
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/codecov.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/codecov.yml"
+jobs:
+  backend:
+    name: Backend - lint, test, e2e, build
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: frisor
+          # Throwaway database that only this job can reach, so it needs no credentials.
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: frisor_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U frisor -d frisor_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
+          run_install: false
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint:strict
+      - name: Test with coverage
+        run: pnpm test
+      - name: End-to-end tests (real PostgreSQL)
+        run: pnpm test:e2e
+        env:
+          E2E_DATABASE_URL: postgresql://frisor@localhost:5432/frisor_e2e
+      - name: Build
+        run: pnpm build
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: ./backend/coverage
+          flags: backend
+          fail_ci_if_error: true
+  frontend:
+    name: Frontend - type-check, lint, test, build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12
+          run_install: false
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Type-check
+        run: pnpm type-check
+      - name: Lint
+        run: pnpm lint:check
+      - name: Test with coverage
+        run: pnpm test:coverage
+      - name: Build
+        run: pnpm build-only
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: ./frontend/coverage
+          flags: frontend
+          fail_ci_if_error: true
 ````
 
 ## File: backend/src/auth/guards/jwt-auth.guard.spec.ts
@@ -26866,72 +26866,6 @@ router.beforeEach(adminGuard)
 export default router
 ````
 
-## File: docker-compose.yml
-````yaml
-# Full local stack: Postgres, the NestJS API and the Vue app behind nginx.
-#   docker compose up --build                     -> http://localhost:8080
-#   docker compose run --rm backend pnpm seed     -> demo data and logins
-# Secrets have no defaults: copy .env.example to .env and fill it in first.
-services:
-  db:
-    image: postgres:18
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-frisor}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: ${POSTGRES_DB:-frisor}
-      # Norwegian time for psql output and now(); stored values are timestamptz either way.
-      TZ: Europe/Oslo
-      PGTZ: Europe/Oslo
-    volumes:
-      - postgres_data:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-  backend:
-    build: ./backend
-    environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-frisor}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-frisor}
-      DATABASE_SSL: "false"
-      # Backstop only: day boundaries and opening hours use Europe/Oslo explicitly (src/config/time.ts).
-      TZ: Europe/Oslo
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      JWT_EXPIRATION: ${JWT_EXPIRATION:-1h}
-      # in_salon: join the queue and pay at the counter; online: pay with the provider first.
-      PAYMENT_MODE: ${PAYMENT_MODE:-in_salon}
-      PAYMENT_PROVIDER: fake
-      # The image runs with NODE_ENV=production, so the fake provider must be allowed explicitly.
-      PAYMENT_ALLOW_FAKE: "true"
-      FAKE_PAYMENT_WEBHOOK_SECRET: ${FAKE_PAYMENT_WEBHOOK_SECRET:?Set FAKE_PAYMENT_WEBHOOK_SECRET in .env}
-      PUBLIC_APP_URL: http://localhost:8080
-      # nginx is the one proxy in front of the API; rate limits use the real client IP.
-      TRUST_PROXY: "1"
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@frisorsalong-booking.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
-      EMPLOYEE_EMAIL: ${EMPLOYEE_EMAIL:-employee@frisorsalong-booking.local}
-      EMPLOYEE_PASSWORD: ${EMPLOYEE_PASSWORD:?Set EMPLOYEE_PASSWORD in .env}
-      EMPLOYEE_PHONE: ${EMPLOYEE_PHONE:-+4712345678}
-    ports:
-      - "3000:3000"
-    depends_on:
-      db:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-  frontend:
-    build: ./frontend
-    ports:
-      - "8080:8080"
-    depends_on:
-      - backend
-volumes:
-  postgres_data:
-````
-
 ## File: backend/src/payments/payments.service.ts
 ````typescript
 import {
@@ -27415,6 +27349,72 @@ const handleSubmit = async () => {
   }
 }
 </script>
+````
+
+## File: docker-compose.yml
+````yaml
+# Full local stack: Postgres, the NestJS API and the Vue app behind nginx.
+#   docker compose up --build                     -> http://localhost:8080
+#   docker compose run --rm backend pnpm seed     -> demo data and logins
+# Secrets have no defaults: copy .env.example to .env and fill it in first.
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-frisor}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-frisor}
+      # Norwegian time for psql output and now(); stored values are timestamptz either way.
+      TZ: Europe/Oslo
+      PGTZ: Europe/Oslo
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-frisor}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-frisor}
+      DATABASE_SSL: "false"
+      # Backstop only: day boundaries and opening hours use Europe/Oslo explicitly (src/config/time.ts).
+      TZ: Europe/Oslo
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-1h}
+      # in_salon: join the queue and pay at the counter; online: pay with the provider first.
+      PAYMENT_MODE: ${PAYMENT_MODE:-in_salon}
+      PAYMENT_PROVIDER: fake
+      # The image runs with NODE_ENV=production, so the fake provider must be allowed explicitly.
+      PAYMENT_ALLOW_FAKE: "true"
+      FAKE_PAYMENT_WEBHOOK_SECRET: ${FAKE_PAYMENT_WEBHOOK_SECRET:?Set FAKE_PAYMENT_WEBHOOK_SECRET in .env}
+      PUBLIC_APP_URL: http://localhost:8080
+      # nginx is the one proxy in front of the API; rate limits use the real client IP.
+      TRUST_PROXY: "1"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@frisorsalong-booking.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      EMPLOYEE_EMAIL: ${EMPLOYEE_EMAIL:-employee@frisorsalong-booking.local}
+      EMPLOYEE_PASSWORD: ${EMPLOYEE_PASSWORD:?Set EMPLOYEE_PASSWORD in .env}
+      EMPLOYEE_PHONE: ${EMPLOYEE_PHONE:-+4712345678}
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:8080"
+    depends_on:
+      - backend
+volumes:
+  postgres_data:
 ````
 
 ## File: backend/src/bookings/bookings.service.spec.ts
