@@ -52,12 +52,12 @@ describe("norwegianValidationMessages", () => {
     expect(
       norwegianValidationMessages([
         error("email", { isEmail: "x" }),
-        error("password", { isString: "x", minLength: "x" }),
+        error("newPassword", { isString: "x", minLength: "x" }),
       ]),
     ).toEqual([
       "Vennligst oppgi en gyldig e-postadresse",
-      "Passordet må være tekst",
-      "Passordet må være minst 15 tegn langt",
+      "Det nye passordet må være tekst",
+      "Det nye passordet må være minst 15 tegn langt",
     ]);
   });
 

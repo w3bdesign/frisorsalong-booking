@@ -18,6 +18,8 @@ export interface ShopSettings {
   openingHours: Record<Weekday, DayHours | null>
   /** YYYY-MM-DD */
   closedDates: string[]
+  /** Shown on the public privacy page; empty = "Spør i salongen" */
+  privacyContact: string
 }
 
 export const useSettingsStore = defineStore('settings', () => {

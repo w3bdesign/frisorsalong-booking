@@ -5,10 +5,9 @@ import {
   ApiResponse,
   ApiBody,
   ApiBearerAuth,
-  getSchemaPath,
 } from "@nestjs/swagger";
 import { AuthService } from "./auth.service";
-import { ChangePasswordDto, LoginDto, RegisterDto } from "./dto";
+import { ChangePasswordDto, LoginDto } from "./dto";
 import { AuthResponse, MfaChallenge, UserResponse } from "./interfaces/auth.interface";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { GetUser } from "./decorators/get-user.decorator";
@@ -21,43 +20,6 @@ import { AUTH_RATE_LIMIT } from "../config/rate-limits";
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Post("register")
-  @Throttle(AUTH_RATE_LIMIT)
-  @ApiOperation({ summary: "Register a new user" })
-  @ApiBody({ type: RegisterDto })
-  @ApiResponse({
-    status: 201,
-    description: "User successfully registered",
-    schema: {
-      properties: {
-        user: {
-          $ref: getSchemaPath(RegisterDto),
-          properties: {
-            id: { type: "string" },
-            createdAt: { type: "string", format: "date-time" },
-            updatedAt: { type: "string", format: "date-time" },
-          },
-        },
-        token: { type: "string" },
-      },
-    },
-  })
-  @ApiResponse({
-    status: 409,
-    description: "E-postadressen er allerede i bruk",
-  })
-  @ApiResponse({
-    status: 429,
-    description: "Too many attempts from this IP; try again in a minute",
-  })
-  @ApiResponse({
-    status: 500,
-    description: "Internal server error",
-  })
-  async register(@Body() registerDto: RegisterDto): Promise<AuthResponse> {
-    return this.authService.register(registerDto);
-  }
-
   @Post("login")
   @Throttle(AUTH_RATE_LIMIT)
   @ApiOperation({ summary: "Login user" })
@@ -67,14 +29,7 @@ export class AuthController {
     description: "Signed in, or `mfaRequired` with a `challengeToken` for POST /auth/mfa/verify",
     schema: {
       properties: {
-        user: {
-          $ref: getSchemaPath(RegisterDto),
-          properties: {
-            id: { type: "string" },
-            createdAt: { type: "string", format: "date-time" },
-            updatedAt: { type: "string", format: "date-time" },
-          },
-        },
+        user: { type: "object", description: "The same as GET /auth/profile" },
         token: { type: "string" },
       },
     },

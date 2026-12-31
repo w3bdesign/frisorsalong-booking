@@ -7,6 +7,7 @@ vi.mock('../../opening', () => ({ describeNextOpening: () => 'i morgen kl. 09:00
 
 const status = (overrides: Partial<ShopStatus>): ShopStatus => ({
   shopName: 'Frisørsalong',
+  privacyContact: '',
   openingHours: {} as ShopStatus['openingHours'],
   isOpen: false,
   acceptsWalkIns: false,

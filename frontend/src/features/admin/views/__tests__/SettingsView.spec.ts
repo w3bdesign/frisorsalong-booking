@@ -23,6 +23,7 @@ const settings = (): ShopSettings => ({
     sunday: null,
   },
   closedDates: ['2026-12-25'],
+  privacyContact: '',
 })
 
 const sentBody = (): ShopSettings => mockPut.mock.calls[0][1] as ShopSettings
@@ -72,6 +73,7 @@ describe('SettingsView', () => {
     await wrapper.find('#settings-shop-name').setValue('  Klipp & Stell  ')
     await wrapper.find('#settings-daily-limit').setValue('80')
     await wrapper.find('#settings-last-join').setValue('15')
+    await wrapper.find('#settings-privacy-contact').setValue(' Klipp AS, post@klipp.no ')
 
     await wrapper.find('[aria-label="Fjern fredag 25. desember 2026"]').trigger('click')
     expect(wrapper.text()).toContain('Ingen stengte dager lagt inn.')
@@ -87,6 +89,7 @@ describe('SettingsView', () => {
     await wrapper.find('form').trigger('submit')
     await flushPromises()
 
+    expect(sentBody().privacyContact).toBe('Klipp AS, post@klipp.no')
     expect(sentBody().openingHours.sunday).toEqual({ open: '09:00', close: '17:00' })
     expect(sentBody().openingHours.monday).toBeNull()
     expect(sentBody().openingHours.saturday).toEqual({ open: '11:00', close: '16:00' })

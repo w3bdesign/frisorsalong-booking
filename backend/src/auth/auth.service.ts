@@ -2,7 +2,6 @@ import {
   BadRequestException,
   Injectable,
   UnauthorizedException,
-  ConflictException,
   HttpException,
   HttpStatus,
   InternalServerErrorException,
@@ -14,7 +13,7 @@ import * as bcrypt from "bcrypt";
 import { AuditAction, AuditOutcome } from "../audit/audit-event.entity";
 import { AuditService } from "../audit/audit.service";
 import { UsersService } from "../users/users.service";
-import { ChangePasswordDto, LoginDto, RegisterDto, VerifyMfaDto } from "./dto";
+import { ChangePasswordDto, LoginDto, VerifyMfaDto } from "./dto";
 import {
   AuthResponse,
   JwtPayload,
@@ -24,7 +23,7 @@ import {
 } from "./interfaces/auth.interface";
 import { LOCK_MINUTES, MfaService, MfaSetup } from "./mfa/mfa.service";
 import { pendingSetup } from "./pending-setup";
-import { User, UserRole } from "../users/entities/user.entity";
+import { User } from "../users/entities/user.entity";
 
 /** Time to find the phone and type the code. */
 const CHALLENGE_LIFETIME = "5m";
@@ -56,34 +55,6 @@ export class AuthService {
     private readonly mfaService: MfaService,
     private readonly audit: AuditService,
   ) {}
-
-  async register(registerDto: RegisterDto): Promise<AuthResponse> {
-    try {
-      const existingUser = await this.usersService.findByEmail(
-        registerDto.email,
-      );
-      if (existingUser) {
-        throw new ConflictException("E-postadressen er allerede i bruk");
-      }
-
-      const hashedPassword = await bcrypt.hash(registerDto.password, 10);
-      // Self-registration always creates a customer; staff accounts are created by an admin.
-      const user = await this.usersService.create({
-        ...registerDto,
-        password: hashedPassword,
-        role: UserRole.CUSTOMER,
-      });
-
-      return this.session(user, false);
-    } catch (error: unknown) {
-      if (error instanceof ConflictException) {
-        throw error;
-      }
-      // Internal details (e.g. database errors) are logged, never sent to the client.
-      this.logger.error("Registration failed", error instanceof Error ? error.stack : String(error));
-      throw new InternalServerErrorException("Feil under registrering");
-    }
-  }
 
   async login(loginDto: LoginDto, ip?: string): Promise<AuthResponse | MfaChallenge> {
     try {

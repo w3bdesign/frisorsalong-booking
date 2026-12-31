@@ -28,7 +28,6 @@ if (!E2E_DATABASE_URL) {
 const WEBHOOK_SECRET = randomUUID();
 const ADMIN = { email: "admin@e2e.test", password: `A1!${randomUUID()}` };
 const MFA_KEY = randomBytes(32);
-const CUSTOMER_PASSWORD = `C1!${randomUUID()}`;
 
 Object.assign(process.env, {
   NODE_ENV: "test",
@@ -282,28 +281,11 @@ describe("Frisørsalong API (e2e)", () => {
   });
 
   describe("access control", () => {
-    it("never lets self-registration create an admin", async () => {
+    it("has no public registration", async () => {
       await request(server)
         .post("/api/auth/register")
-        .send({
-          email: "mallory@e2e.test",
-          password: CUSTOMER_PASSWORD,
-          firstName: "Mallory",
-          lastName: "Admin",
-          role: "admin",
-        })
-        .expect(400);
-
-      const registered = await request(server)
-        .post("/api/auth/register")
-        .send({
-          email: "mallory@e2e.test",
-          password: CUSTOMER_PASSWORD,
-          firstName: "Mallory",
-          lastName: "Customer",
-        })
-        .expect(201);
-      expect((registered.body as { user: { role: string } }).user.role).toBe("customer");
+        .send({ email: "mallory@e2e.test", password: randomUUID(), firstName: "Mallory", lastName: "Kunde" })
+        .expect(404);
     });
 
     it("does not let anyone join the queue without paying", async () => {
@@ -784,6 +766,7 @@ describe("Frisørsalong API (e2e)", () => {
       lastJoinMinutesBeforeClose: 0,
       openingHours: ALWAYS_OPEN,
       closedDates: [],
+      privacyContact: "",
       ...overrides,
     });
     const save = (body: object, token = adminToken) =>
@@ -816,6 +799,15 @@ describe("Frisørsalong API (e2e)", () => {
       expect((saved.body as { closedDates: string[] }).closedDates).toEqual(["2026-12-25", "2027-01-01"]);
       const read = await request(server).get("/api/shop/settings").set("Authorization", `Bearer ${adminToken}`).expect(200);
       expect(read.body).toEqual(saved.body);
+    });
+
+    it("shows customers who to ask about their personal data", async () => {
+      await save(settings({ privacyContact: " E2E-salong AS, post@e2e.test " })).expect(200);
+      const status = await request(server).get("/api/shop/status").set("x-shop-code", "SHOP123").expect(200);
+      expect(status.body).toMatchObject({ privacyContact: "E2E-salong AS, post@e2e.test" });
+
+      const tooLong = await save(settings({ privacyContact: "x".repeat(201) })).expect(400);
+      expect((tooLong.body as { message: string[] }).message).toEqual(["Kontakt for personvern er for lang"]);
     });
 
     it("explains bad opening hours in Norwegian", async () => {
@@ -991,12 +983,11 @@ describe("Frisørsalong API (e2e)", () => {
     });
   });
 
-  // Last: it uses up this IP's registration allowance.
   describe("rate limiting", () => {
-    it("answers 429 with a Norwegian message after too many registrations", async () => {
+    it("answers 429 with a Norwegian message after too many logins", async () => {
       let limited: request.Response | undefined;
       for (let i = 0; i < 12 && !limited; i++) {
-        const response = await request(server).post("/api/auth/register").send({});
+        const response = await request(server).post("/api/auth/login").set("X-Forwarded-For", "198.51.100.9").send({});
         if (response.status === 429) limited = response;
       }
       expect(limited).toBeDefined();
@@ -1018,6 +1009,19 @@ describe("Frisørsalong API (e2e)", () => {
       );
       await dataSource.query(`UPDATE users SET "createdAt" = now() - interval '31 days' WHERE id = $1`, [customerId]);
 
+      await dataSource.query(`UPDATE bookings SET notes = 'Kari har eksem', "cancellationReason" = 'Syk' WHERE id = $1`, [bookingId]);
+      const recent = await startPayment({ serviceId: service.id, firstName: "Fersk" })
+        .set("X-Forwarded-For", "198.51.100.10") // its own rate-limit allowance
+        .expect(201);
+      const recentId = (recent.body as PaymentBody).booking.id;
+      const written = async (id: string): Promise<unknown> => {
+        const [row] = await dataSource.query<unknown[]>(
+          `SELECT notes, "cancellationReason" AS reason FROM bookings WHERE id = $1`,
+          [id],
+        );
+        return row;
+      };
+
       const anonymised = await app.get(WalkInRetentionService).anonymiseOldWalkIns();
 
       expect(anonymised).toBe(1);
@@ -1031,6 +1035,13 @@ describe("Frisørsalong API (e2e)", () => {
         [bookingId],
       );
       expect(count).toBe("1");
+      expect(await written(bookingId)).toEqual({ notes: null, reason: null });
+      expect(await written(recentId)).toMatchObject({ notes: expect.stringContaining("Drop-in fra") as string });
+
+      // A note added after the name is gone does not stay either.
+      await dataSource.query(`UPDATE bookings SET notes = 'Ringte igjen' WHERE id = $1`, [bookingId]);
+      await expect(app.get(WalkInRetentionService).anonymiseOldWalkIns()).resolves.toBe(0);
+      expect(await written(bookingId)).toEqual({ notes: null, reason: null });
       // Recent walk-ins and staff are untouched.
       const [{ named }] = await dataSource.query<[{ named: string }]>(
         `SELECT count(*) AS named FROM users WHERE "firstName" <> 'Anonym'`,

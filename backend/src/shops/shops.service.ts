@@ -88,7 +88,12 @@ export class ShopsService {
 
   /** Opening status for the customer pages. */
   statusOf(shop: ShopCode, now: Date = new Date()): ShopStatusDto {
-    return { shopName: shop.shopName, openingHours: shop.openingHours, ...openingStatus(shop, now) };
+    return {
+      shopName: shop.shopName,
+      privacyContact: shop.privacyContact,
+      openingHours: shop.openingHours,
+      ...openingStatus(shop, now),
+    };
   }
 
   /** Refuses new walk-ins when the salon is closed or about to close. */
@@ -122,6 +127,7 @@ export class ShopsService {
     shop.dailyBookingLimit = dto.dailyBookingLimit;
     shop.lastJoinMinutesBeforeClose = dto.lastJoinMinutesBeforeClose;
     shop.openingHours = openingHours;
+    shop.privacyContact = dto.privacyContact.trim();
     shop.closedDates = [...new Set(dto.closedDates)].sort((a, b) => a.localeCompare(b));
     return this.shopCodeRepository.manager.transaction(async (manager) => {
       const saved: ShopCode = await manager.getRepository(ShopCode).save(shop);
@@ -152,5 +158,6 @@ function toSettings(shop: ShopCode): ShopSettingsDto {
     lastJoinMinutesBeforeClose: shop.lastJoinMinutesBeforeClose,
     openingHours: shop.openingHours,
     closedDates: shop.closedDates,
+    privacyContact: shop.privacyContact,
   };
 }

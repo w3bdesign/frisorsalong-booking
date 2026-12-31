@@ -38,10 +38,12 @@ The shop code the customer pages send is built into the frontend image
 (`VITE_SHOP_CODE`, default `SHOP123`) and seeded from `SHOP_CODE`; keep them the same.
 
 Privacy: every night at 03:30 the API anonymises walk-ins older than 30 days
-(name "Anonym", phone number removed; bookings and orders stay for the
-accounts). The customer page `/personvern` tells customers this. The salon is
+(name "Anonym", phone number, booking notes and cancellation reasons removed;
+bookings and orders stay for the accounts). The customer page `/personvern` tells customers this. The salon is
 the data controller and you process the data for it, so sign a data
 processing agreement (databehandleravtale) with the owner before launch.
+`DOCS/PERSONVERN.md` (in Norwegian) has the checklist, the processing record and
+the routines for access, deletion and breaches.
 
 ## 3. Start
 
@@ -57,7 +59,7 @@ In production it adds no sample bookings or orders.
 Then open `https://<DOMAIN>/admin`, log in, scan the QR code with an authenticator app
 (admins must use two-step login), save the recovery codes, and:
 
-- set the opening hours and closed days under **Innstillinger**,
+- set the opening hours, closed days and **Kontakt for personvern** (shown on the privacy page) under **Innstillinger**,
 - add the employees under **Ansatte** (each gets a temporary password),
 - check the prices and durations of the services (see "Changing services" below).
 
@@ -77,11 +79,15 @@ From another machine, `http://<server-ip>:3000` must not answer: the API is only
 
 The `backup` service dumps the database when it starts and every 24 hours to
 `./backups/frisor-<date>.sql.gz`, keeping 14 days. **Copy that folder off the
-server** as well, for example with a nightly cron job:
+server** as well, with a nightly cron job. `deploy/offsite-backup.sh` copies the
+new files and deletes off-site copies older than 15 days, so names do not outlive
+the clean-up. If there is no fresh backup it deletes nothing and exits with an
+error. Choose storage in the EEA, and turn off versioning and object lock in the
+bucket, or deleted copies stay there:
 
 ```bash
 # crontab -e on the server (rclone configured for any S3-compatible storage)
-30 4 * * * rclone copy /root/frisorsalong-booking/backups remote:frisor-backups --max-age 48h
+30 4 * * * /root/frisorsalong-booking/deploy/offsite-backup.sh remote:frisor-backups
 ```
 
 Restore into an empty database (test this once after the first backup):
@@ -146,6 +152,6 @@ staff that it is stored for a year.
 ## Logs
 
 `docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml logs -f backend`.
-The API never logs tokens, passwords or customer details; Docker keeps the logs
-with the json-file driver (set `max-size`/`max-file` in `/etc/docker/daemon.json`
-to limit disk use).
+The API never logs tokens, passwords or customer details, and nginx keeps no
+access log. Error logs can hold IP addresses; Docker keeps at most 3 × 10 MB per
+service and then overwrites the oldest.

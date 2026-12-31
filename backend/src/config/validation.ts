@@ -32,6 +32,7 @@ const FIELD_LABELS: Readonly<Partial<Record<string, string>>> = {
   notes: "Notater",
   open: "Åpningstiden",
   openingHours: "Åpningstidene",
+  privacyContact: "Kontakt for personvern",
   page: "Sidetallet",
   pageSize: "Sidestørrelsen",
   password: "Passordet",
@@ -74,8 +75,6 @@ const RULES: Readonly<Partial<Record<string, string>>> = {
 /** Field-specific wording where the generic rule is too vague. */
 const OVERRIDES: Readonly<Partial<Record<string, string>>> = {
   "email.isEmail": "Vennligst oppgi en gyldig e-postadresse",
-  "password.minLength": "Passordet må være minst 15 tegn langt",
-  "password.maxLength": "Passordet kan være høyst 72 tegn langt",
   "currentPassword.minLength": "Skriv inn det nåværende passordet",
   "newPassword.minLength": "Det nye passordet må være minst 15 tegn langt",
   "newPassword.maxLength": "Det nye passordet kan være høyst 72 tegn langt",

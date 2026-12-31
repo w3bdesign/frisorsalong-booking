@@ -59,8 +59,12 @@
               id="booking-edit-notes"
               v-model="editedBooking.notes"
               rows="3"
+              aria-describedby="booking-edit-notes-hint"
               class="mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
             ></textarea>
+            <p id="booking-edit-notes-hint" class="mt-1 text-sm text-gray-600">
+              Ikke skriv om helse eller annet sensitivt. Slettes etter 30 dager.
+            </p>
           </div>
         </div>
 

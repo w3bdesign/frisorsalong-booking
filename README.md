@@ -45,6 +45,16 @@ More screenshots (phone, iPad and desktop) are in [Screenshots](#screenshots) an
   is built in; Stripe or Vipps can be added without touching the booking flow
   (see [DOCS/PAYMENTS.md](DOCS/PAYMENTS.md)).
 
+## Privacy (GDPR)
+
+- Walk-in customers' names, phone numbers and booking notes are deleted after 30 days.
+- Customers can read how their data is used at `/personvern`.
+- Staff changes are recorded in an append-only audit log, kept for one year, that stores ids instead of names.
+- [DOCS/PERSONVERN.md](DOCS/PERSONVERN.md) (Norwegian) has the processing record,
+  the routines for data requests and breaches, and what the salon must do before going live.
+
+These features support GDPR compliance, but the salon is responsible for its own compliance.
+
 ## Screenshots
 
 All screenshots are of the running app with seeded demo data, and every screen was
@@ -142,13 +152,15 @@ frontend/               Vue 3 app
   src/features/admin/      dashboard, bookings, orders, employees
   src/lib/                 API client, error handling, env
   src/router/              routes and the admin guard
-DOCS/                   architecture, conventions, payments
+DOCS/                   architecture, conventions, payments, deployment, privacy
 docker-compose.yml      full local stack
 ```
 
 ## Documentation
 
 - [DOCS/PAYMENTS.md](DOCS/PAYMENTS.md) – payment flow, status model, adding Stripe or Vipps
+- [DOCS/PERSONVERN.md](DOCS/PERSONVERN.md) – privacy and GDPR routines (Norwegian)
+- [DOCS/DEPLOY.md](DOCS/DEPLOY.md) – production setup, HTTPS and backups
 - [DOCS/ARCHITECTURE.md](DOCS/ARCHITECTURE.md) – original system design
 - [DOCS/CONVENTIONS.md](DOCS/CONVENTIONS.md) – code conventions
 - [AGENTS.md](AGENTS.md) – notes for AI coding assistants

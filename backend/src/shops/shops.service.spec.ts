@@ -142,7 +142,8 @@ describe("ShopsService", () => {
         lastJoinMinutesBeforeClose: 30,
         createdAt: new Date(),
         updatedAt: new Date(),
-        shopName: data.shopName ?? "Test Shop"
+        shopName: data.shopName ?? "Test Shop",
+        privacyContact: "",
       }));
       
       mockRepository.save.mockImplementation((data: ShopCode): Promise<ShopCode> => Promise.resolve(data));
@@ -181,12 +182,14 @@ describe("ShopsService", () => {
     lastJoinMinutesBeforeClose: 30,
     openingHours: DEFAULT_OPENING_HOURS,
     closedDates: [] as string[],
+    privacyContact: "Spør Kari",
   } as ShopCode;
 
   describe("statusOf", () => {
     it("adds the name and hours to the opening status", () => {
       expect(service.statusOf(shop, new Date("2026-02-09T09:00:00Z"))).toEqual({
         shopName: "Frisørsalong",
+        privacyContact: "Spør Kari",
         openingHours: DEFAULT_OPENING_HOURS,
         isOpen: true,
         acceptsWalkIns: true,
@@ -197,7 +200,7 @@ describe("ShopsService", () => {
     });
 
     it("defaults to now", () => {
-      expect(service.statusOf(shop).shopName).toBe("Frisørsalong");
+      expect(service.statusOf(shop)).toMatchObject({ shopName: "Frisørsalong", privacyContact: "Spør Kari" });
     });
   });
 
@@ -237,6 +240,7 @@ describe("ShopsService", () => {
       lastJoinMinutesBeforeClose: 15,
       openingHours: { monday: { open: "08:00", close: "16:00" }, tuesday: null },
       closedDates: ["2026-12-25", "2026-12-24", "2026-12-25"],
+      privacyContact: " post@salong.no ",
       ...overrides,
     });
 
@@ -249,6 +253,7 @@ describe("ShopsService", () => {
         lastJoinMinutesBeforeClose: 30,
         openingHours: DEFAULT_OPENING_HOURS,
         closedDates: [],
+        privacyContact: "Spør Kari",
       });
       expect(mockRepository.findOne).toHaveBeenCalledWith({ where: { isActive: true }, order: { createdAt: "ASC" } });
     });
@@ -283,6 +288,7 @@ describe("ShopsService", () => {
           sunday: null,
         },
         closedDates: ["2026-12-24", "2026-12-25"],
+        privacyContact: "post@salong.no",
       });
     });
 

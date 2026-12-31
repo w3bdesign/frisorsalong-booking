@@ -31,7 +31,6 @@ describe("AuthService", () => {
 
   const mockUsersService = {
     findByEmail: jest.fn().mockImplementation(() => Promise.resolve(null)),
-    create: jest.fn().mockImplementation(() => Promise.resolve(mockUser)),
     findOne: jest.fn(),
     setPassword: jest.fn(),
     isDeactivatedEmployee: jest.fn().mockResolvedValue(false),
@@ -77,58 +76,6 @@ describe("AuthService", () => {
 
   it("should be defined", () => {
     expect(service).toBeDefined();
-  });
-
-  describe("register", () => {
-    const registerDto = {
-      email: "test@example.com",
-      password: "password123",
-      firstName: "Test",
-      lastName: "User",
-    };
-
-    it("always registers a customer, even if a role is smuggled in", async () => {
-      await service.register({ ...registerDto, role: UserRole.ADMIN } as typeof registerDto);
-
-      expect(mockUsersService.create).toHaveBeenCalledWith(
-        expect.objectContaining({ role: UserRole.CUSTOMER }),
-      );
-    });
-
-    it("should successfully register a new user", async () => {
-      const result = await service.register(registerDto);
-
-      expect(result).toHaveProperty("token");
-      expect(result).toHaveProperty("user");
-      expect(JSON.stringify(result)).not.toContain("hashedPassword");
-      expect(mockUsersService.create).toHaveBeenCalled();
-    });
-
-    it("should throw ConflictException if email already exists", async () => {
-      mockUsersService.findByEmail.mockResolvedValueOnce(mockUser);
-
-      await expect(service.register(registerDto)).rejects.toThrow(
-        "E-postadressen er allerede i bruk"
-      );
-    });
-
-    it("hides unexpected error details behind a Norwegian message", async () => {
-      mockUsersService.create.mockRejectedValueOnce(new Error("db down"));
-
-      const promise = service.register(registerDto);
-
-      await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
-      await expect(promise).rejects.toThrow("Feil under registrering");
-    });
-
-    it("should use a Norwegian fallback message for non-Error failures", async () => {
-      mockUsersService.create.mockRejectedValueOnce("boom");
-
-      const promise = service.register(registerDto);
-
-      await expect(promise).rejects.toBeInstanceOf(InternalServerErrorException);
-      await expect(promise).rejects.toThrow("Feil under registrering");
-    });
   });
 
   describe("login", () => {

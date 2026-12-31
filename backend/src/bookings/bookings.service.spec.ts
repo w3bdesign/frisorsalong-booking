@@ -181,6 +181,7 @@ describe("BookingsService", () => {
       todayBookingCount: 0,
       openingHours: DEFAULT_OPENING_HOURS,
       closedDates: [],
+      privacyContact: "",
       lastJoinMinutesBeforeClose: 30,
       createdAt: new Date(),
       updatedAt: new Date(),
