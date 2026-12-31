@@ -8,10 +8,54 @@
           Admin Kontrollpanel
         </h1>
         <p class="mt-2 text-center text-sm text-gray-600" id="login-description">
-          Logg inn for å administrere salongen din
+          {{
+            challengeToken
+              ? "Skriv inn koden fra autentiseringsappen din"
+              : "Logg inn for å administrere salongen din"
+          }}
         </p>
       </div>
+      <form
+        v-if="challengeToken"
+        class="mt-8 space-y-6"
+        aria-labelledby="login-title"
+        aria-describedby="login-description"
+        novalidate
+        @submit.prevent="handleCode"
+      >
+        <div>
+          <label for="mfa-code" class="block text-sm font-medium text-gray-700 mb-1">Kode</label>
+          <input
+            id="mfa-code"
+            ref="codeInput"
+            v-model="code"
+            name="code"
+            type="text"
+            autocomplete="one-time-code"
+            autocapitalize="characters"
+            spellcheck="false"
+            required
+            aria-describedby="mfa-code-hint"
+            class="block w-full px-3 py-2 border border-gray-300 text-gray-900 rounded-md focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:border-primary-500 sm:text-sm"
+          />
+          <p id="mfa-code-hint" class="mt-1 text-sm text-gray-600">
+            Har du ikke telefonen? Bruk en av gjenopprettingskodene dine.
+          </p>
+        </div>
+
+        <p v-if="error" role="alert" class="rounded-md bg-red-50 p-4 text-sm font-medium text-red-800">
+          {{ error }}
+        </p>
+
+        <div class="flex gap-3">
+          <BaseButton type="submit" :disabled="isLoading || !code.trim()" class-name="flex-1">
+            {{ isLoading ? "Sjekker..." : "Fortsett" }}
+          </BaseButton>
+          <BaseButton variant="secondary" @click="authStore.cancelMfa()">Avbryt</BaseButton>
+        </div>
+      </form>
       <form 
+        v-else
         class="mt-8 space-y-6" 
         @submit.prevent="handleLogin"
         aria-labelledby="login-title"
@@ -109,7 +153,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { nextTick, ref, watch } from "vue";
 
 /** name@domain.tld, without spaces: a plain check with no backtracking regex. */
 const looksLikeEmail = (value: string): boolean => {
@@ -126,15 +170,32 @@ const looksLikeEmail = (value: string): boolean => {
 import { useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth";
 import { storeToRefs } from "pinia";
+import BaseButton from "@/components/base/BaseButton.vue";
 
 const router = useRouter();
 const authStore = useAuthStore();
-const { error, isLoading } = storeToRefs(authStore);
+const { error, isLoading, challengeToken } = storeToRefs(authStore);
 
 const email = ref("");
 const password = ref("");
+const code = ref("");
+const codeInput = ref<HTMLInputElement | null>(null);
 const emailError = ref("");
 const passwordError = ref("");
+
+// The code step replaces the form, so move the focus to it.
+watch(challengeToken, async () => {
+  code.value = "";
+  password.value = "";
+  await nextTick();
+  codeInput.value?.focus();
+});
+
+const handleCode = async () => {
+  if (await authStore.verifyMfa(code.value)) {
+    void router.push({ name: "admin-dashboard" });
+  }
+};
 
 const validateForm = () => {
   let isValid = true;

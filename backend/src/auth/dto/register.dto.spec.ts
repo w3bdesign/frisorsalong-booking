@@ -5,7 +5,7 @@ import { UserRole } from "../../users/entities/user.entity";
 
 const validInput = {
   email: "user@example.com",
-  password: "Password123!",
+  password: "et-langt-passord",
   firstName: "John",
   lastName: "Doe",
 };
@@ -32,12 +32,13 @@ describe("RegisterDto", () => {
     expect(errors[0].constraints?.isEmail).toBe("Vennligst oppgi en gyldig e-postadresse");
   });
 
-  it("rejects a short password with a Norwegian message", async () => {
-    const dto = plainToInstance(RegisterDto, { ...validInput, password: "short" });
-
-    const errors = await validate(dto);
+  it.each([
+    ["x".repeat(14), "minLength"],
+    ["x".repeat(73), "maxLength"],
+  ])("rejects a password outside 15-72 characters", async (password, rule) => {
+    const errors = await validate(plainToInstance(RegisterDto, { ...validInput, password }));
 
     expect(errors).toHaveLength(1);
-    expect(errors[0].constraints?.minLength).toBe("Passordet må være minst 8 tegn langt");
+    expect(Object.keys(errors[0].constraints ?? {})).toEqual([rule]);
   });
 });

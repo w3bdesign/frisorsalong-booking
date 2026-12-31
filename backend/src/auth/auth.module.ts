@@ -8,6 +8,9 @@ import { AuthService } from "./auth.service";
 import { AuthController } from "./auth.controller";
 import { JwtStrategy } from "./strategies/jwt.strategy";
 import { RolesGuard } from "./guards/roles.guard";
+import { MfaController } from "./mfa/mfa.controller";
+import { MfaService } from "./mfa/mfa.service";
+import { UserMfa } from "./mfa/user-mfa.entity";
 import { User } from "../users/entities/user.entity";
 
 @Module({
@@ -23,10 +26,10 @@ import { User } from "../users/entities/user.entity";
         },
       }),
     }),
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, UserMfa]),
   ],
-  providers: [AuthService, JwtStrategy, RolesGuard],
-  controllers: [AuthController],
+  providers: [AuthService, MfaService, JwtStrategy, RolesGuard],
+  controllers: [AuthController, MfaController],
   exports: [AuthService, JwtStrategy, RolesGuard, JwtModule, PassportModule],
 })
 export class AuthModule {}

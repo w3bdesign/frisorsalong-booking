@@ -2,8 +2,10 @@ import { ApiProperty } from "@nestjs/swagger";
 import {
   IsEmail,
   IsString,
+  MaxLength,
   MinLength,
 } from "class-validator";
+import { MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH } from "./password-rules";
 
 export class RegisterDto {
   @ApiProperty({
@@ -14,11 +16,12 @@ export class RegisterDto {
   email!: string;
 
   @ApiProperty({
-    example: "Password123!",
-    description: "User password (min 8 characters)",
+    example: "et-langt-passord",
+    description: "User password (15–72 characters)",
   })
   @IsString()
-  @MinLength(8, { message: "Passordet må være minst 8 tegn langt" })
+  @MinLength(MIN_PASSWORD_LENGTH)
+  @MaxLength(MAX_PASSWORD_LENGTH)
   password!: string;
 
   @ApiProperty({

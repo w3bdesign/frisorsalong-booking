@@ -1,3 +1,4 @@
+import { parseEncryptionKey } from "../auth/mfa/secret-box";
 import { PAYMENT_MODES } from "./payment-mode";
 
 /**
@@ -15,6 +16,9 @@ export function validateEnv(config: Record<string, unknown>): Record<string, unk
   if (!text("DATABASE_URL")) errors.push("DATABASE_URL is required");
   if ((text("JWT_SECRET") ?? "").length < 32) {
     errors.push("JWT_SECRET must be at least 32 characters (e.g. `openssl rand -base64 48`)");
+  }
+  if (!parseEncryptionKey(text("MFA_ENCRYPTION_KEY"))) {
+    errors.push("MFA_ENCRYPTION_KEY must be 32 bytes in base64 (e.g. `openssl rand -base64 32`)");
   }
   const mode = text("PAYMENT_MODE");
   if (mode && !(PAYMENT_MODES as readonly string[]).includes(mode)) {

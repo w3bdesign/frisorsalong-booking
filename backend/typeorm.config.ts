@@ -19,6 +19,7 @@ export default new DataSource({
     join(__dirname, "src", "database", "migrations", "1798100000000-AddBookingIdempotency.ts"),
     join(__dirname, "src", "database", "migrations", "1798200000000-AddOpeningHours.ts"),
     join(__dirname, "src", "database", "migrations", "1798300000000-AddTokenVersion.ts"),
+    join(__dirname, "src", "database", "migrations", "1798400000000-AddStaffMfa.ts"),
   ],
   synchronize: false,
   logging: process.env.NODE_ENV === "development",

@@ -5,6 +5,8 @@ import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { User } from "../../users/entities/user.entity";
+import { MfaService } from "../mfa/mfa.service";
+import { PendingSetup, pendingSetup } from "../pending-setup";
 import { UsersService } from "../../users/users.service";
 
 interface JwtPayload {
@@ -12,6 +14,8 @@ interface JwtPayload {
   email: string;
   /** `User.tokenVersion` when the token was issued; missing in tokens from before it existed. */
   ver?: number;
+  /** Set on tokens that are not sessions (see `MfaChallengePayload`). */
+  purpose?: string;
   iat?: number;
   exp?: number;
 }
@@ -22,6 +26,8 @@ interface SafeUser {
   firstName: string;
   lastName: string;
   role: string;
+  mfaEnabled: boolean;
+  setupRequired: PendingSetup | null;
 }
 
 @Injectable()
@@ -33,6 +39,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
     private readonly usersService: UsersService,
+    private readonly mfaService: MfaService,
   ) {
     const jwtSecret = configService.get<string>("JWT_SECRET");
     if (!jwtSecret) {
@@ -57,7 +64,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
       const user = await this.usersRepository.findOne({
         where: { id: payload.sub },
-        select: { id: true, email: true, firstName: true, lastName: true, role: true, tokenVersion: true },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true, tokenVersion: true, mustChangePassword: true },
       });
 
       if (!user) {
@@ -77,6 +84,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         throw new UnauthorizedException("Kontoen er deaktivert");
       }
 
+      const mfaEnabled = await this.mfaService.isEnabled(user.id);
+
       // Return a plain object instead of the entity
       return {
         id: user.id,
@@ -84,6 +93,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
+        mfaEnabled,
+        setupRequired: pendingSetup(user, mfaEnabled),
       };
     } catch (error: unknown) {
       if (error instanceof UnauthorizedException) {
@@ -99,12 +110,13 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     return (
       typeof payload === 'object' &&
       payload !== null &&
+      (payload as JwtPayload).purpose === undefined &&
       typeof (payload as JwtPayload).sub === 'string' &&
       typeof (payload as JwtPayload).email === 'string'
     );
   }
 
-  private isValidUser(user: unknown): user is SafeUser {
+  private isValidUser(user: unknown): user is User {
     return (
       typeof user === 'object' &&
       user !== null &&

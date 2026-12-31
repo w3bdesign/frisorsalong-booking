@@ -3,6 +3,8 @@ import {
   Injectable,
   UnauthorizedException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   InternalServerErrorException,
   Logger,
 } from "@nestjs/common";
@@ -10,12 +12,24 @@ import {
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcrypt";
 import { UsersService } from "../users/users.service";
-import { ChangePasswordDto, LoginDto, RegisterDto } from "./dto";
-import { AuthResponse, JwtPayload, UserResponse } from "./interfaces/auth.interface";
+import { ChangePasswordDto, LoginDto, RegisterDto, VerifyMfaDto } from "./dto";
+import {
+  AuthResponse,
+  JwtPayload,
+  MfaChallenge,
+  MfaChallengePayload,
+  UserResponse,
+} from "./interfaces/auth.interface";
+import { LOCK_MINUTES, MfaService, MfaSetup } from "./mfa/mfa.service";
+import { pendingSetup } from "./pending-setup";
 import { User, UserRole } from "../users/entities/user.entity";
 
+/** Time to find the phone and type the code. */
+const CHALLENGE_LIFETIME = "5m";
+const CHALLENGE_EXPIRED = "Innloggingen er utløpt. Logg inn på nytt.";
+
 /** An explicit list, so a new column on User is private until it is added here. */
-function toUserResponse(user: User): UserResponse {
+function toUserResponse(user: User, mfaEnabled: boolean): UserResponse {
   return {
     id: user.id,
     email: user.email,
@@ -25,6 +39,8 @@ function toUserResponse(user: User): UserResponse {
     phoneNumber: user.phoneNumber,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
+    mfaEnabled,
+    setupRequired: pendingSetup(user, mfaEnabled),
   };
 }
 
@@ -35,6 +51,7 @@ export class AuthService {
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
+    private readonly mfaService: MfaService,
   ) {}
 
   async register(registerDto: RegisterDto): Promise<AuthResponse> {
@@ -54,12 +71,7 @@ export class AuthService {
         role: UserRole.CUSTOMER,
       });
 
-      const token = this.generateToken(user);
-
-      return {
-        user: toUserResponse(user),
-        token,
-      };
+      return this.session(user, false);
     } catch (error: unknown) {
       if (error instanceof ConflictException) {
         throw error;
@@ -70,7 +82,7 @@ export class AuthService {
     }
   }
 
-  async login(loginDto: LoginDto): Promise<AuthResponse> {
+  async login(loginDto: LoginDto): Promise<AuthResponse | MfaChallenge> {
     try {
       const user = await this.usersService.findByEmail(loginDto.email);
       if (!user) {
@@ -89,12 +101,10 @@ export class AuthService {
         throw new UnauthorizedException("Ugyldige innloggingsdetaljer");
       }
 
-      const token = this.generateToken(user);
-
-      return {
-        user: toUserResponse(user),
-        token,
-      };
+      if (await this.mfaService.isEnabled(user.id)) {
+        return { mfaRequired: true, challengeToken: this.generateChallenge(user) };
+      }
+      return this.session(user, false);
     } catch (error: unknown) {
       if (error instanceof UnauthorizedException) {
         throw error;
@@ -105,22 +115,84 @@ export class AuthService {
   }
 
   /**
-   * Lets a signed-in user replace their own password. A wrong current
-   * password answers 400, not 401: a 401 would log the staff member out of
-   * the admin panel. All earlier sessions end; the returned token replaces the
-   * caller's own.
+   * Lets a signed-in user replace their own password. All earlier sessions
+   * end; the returned token replaces the caller's own.
    */
   async changePassword(userId: string, dto: ChangePasswordDto): Promise<{ token: string }> {
-    const user = await this.usersService.findOne(userId);
-    if (!(await bcrypt.compare(dto.currentPassword, user.password))) {
-      throw new BadRequestException("Det nåværende passordet er feil");
-    }
+    await this.requirePassword(userId, dto.currentPassword);
     if (dto.newPassword === dto.currentPassword) {
       throw new BadRequestException("Det nye passordet må være forskjellig fra det gamle");
     }
     // An update skips the entity's hashing hook, so hash here.
     const updated = await this.usersService.setPassword(userId, await bcrypt.hash(dto.newPassword, 10));
     return { token: this.generateToken(updated) };
+  }
+
+  /** Second login step: the challenge from `login` plus a code from the app (or a recovery code). */
+  async verifyMfa(dto: VerifyMfaDto): Promise<AuthResponse> {
+    const challenge = this.readChallenge(dto.challengeToken);
+    const user = await this.usersService.findOne(challenge.sub);
+    // The password was changed or the employee deactivated since the first step.
+    if (challenge.ver !== user.tokenVersion || (await this.usersService.isDeactivatedEmployee(user.id))) {
+      throw new UnauthorizedException(CHALLENGE_EXPIRED);
+    }
+
+    const result = await this.mfaService.check(user.id, dto.code);
+    if (result === "locked") {
+      throw new HttpException(
+        `For mange feil koder. Prøv igjen om ${String(LOCK_MINUTES)} minutter.`,
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (result === "invalid") {
+      throw new BadRequestException("Koden er feil eller allerede brukt");
+    }
+    return this.session(user, true);
+  }
+
+  async beginMfa(userId: string, currentPassword: string): Promise<MfaSetup> {
+    return this.mfaService.begin(await this.requirePassword(userId, currentPassword));
+  }
+
+  async confirmMfa(userId: string, code: string): Promise<{ recoveryCodes: string[]; token: string }> {
+    const recoveryCodes = await this.mfaService.confirm(userId, code);
+    // Turning MFA on ended every session; this token replaces the caller's.
+    return { recoveryCodes, token: this.generateToken(await this.usersService.findOne(userId)) };
+  }
+
+  async disableMfa(userId: string, currentPassword: string): Promise<void> {
+    await this.requirePassword(userId, currentPassword);
+    await this.mfaService.disable(userId);
+  }
+
+  /** Answers 400, not 401, for a wrong password: a 401 would log the user out of the admin panel. */
+  private async requirePassword(userId: string, password: string): Promise<User> {
+    const user = await this.usersService.findOne(userId);
+    if (!(await bcrypt.compare(password, user.password))) {
+      throw new BadRequestException("Det nåværende passordet er feil");
+    }
+    return user;
+  }
+
+  private session(user: User, mfaEnabled: boolean): AuthResponse {
+    return { user: toUserResponse(user, mfaEnabled), token: this.generateToken(user) };
+  }
+
+  private generateChallenge(user: User): string {
+    const payload: MfaChallengePayload = { sub: user.id, ver: user.tokenVersion, purpose: "mfa" };
+    return this.jwtService.sign(payload, { expiresIn: CHALLENGE_LIFETIME });
+  }
+
+  private readChallenge(token: string): MfaChallengePayload {
+    let payload: Partial<MfaChallengePayload>;
+    try {
+      payload = this.jwtService.verify<Partial<MfaChallengePayload>>(token);
+    } catch {
+      throw new UnauthorizedException(CHALLENGE_EXPIRED);
+    }
+    // A session token is signed with the same key but is not a challenge.
+    if (payload.purpose !== "mfa") throw new UnauthorizedException(CHALLENGE_EXPIRED);
+    return payload as MfaChallengePayload;
   }
 
   private generateToken(user: User): string {

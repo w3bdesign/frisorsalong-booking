@@ -9,7 +9,7 @@ import {
 } from "@nestjs/swagger";
 import { AuthService } from "./auth.service";
 import { ChangePasswordDto, LoginDto, RegisterDto } from "./dto";
-import { AuthResponse, UserResponse } from "./interfaces/auth.interface";
+import { AuthResponse, MfaChallenge, UserResponse } from "./interfaces/auth.interface";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { GetUser } from "./decorators/get-user.decorator";
 import { User } from "../users/entities/user.entity";
@@ -64,7 +64,7 @@ export class AuthController {
   @ApiBody({ type: LoginDto })
   @ApiResponse({
     status: 200,
-    description: "User successfully logged in",
+    description: "Signed in, or `mfaRequired` with a `challengeToken` for POST /auth/mfa/verify",
     schema: {
       properties: {
         user: {
@@ -91,7 +91,7 @@ export class AuthController {
     status: 500,
     description: "Internal server error",
   })
-  async login(@Body() loginDto: LoginDto): Promise<AuthResponse> {
+  async login(@Body() loginDto: LoginDto): Promise<AuthResponse | MfaChallenge> {
     return this.authService.login(loginDto);
   }
 
@@ -107,7 +107,7 @@ export class AuthController {
     status: 401,
     description: "Unauthorized - invalid or expired token",
   })
-  getProfile(@GetUser() user: User): UserResponse {
+  getProfile(@GetUser() user: UserResponse): UserResponse {
     // The JwtStrategy already validates the token and fetches user data.
     // The user object attached to the request does not contain the password.
     return user;

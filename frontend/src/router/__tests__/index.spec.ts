@@ -17,6 +17,7 @@ import DashboardView from '@/features/admin/views/DashboardView.vue'
 import BookingsView from '@/features/admin/views/BookingsView.vue'
 import OrdersView from '@/features/admin/views/OrdersView.vue'
 import EmployeesView from '@/features/admin/views/EmployeesView.vue'
+import MfaView from '@/features/admin/views/MfaView.vue'
 import PasswordView from '@/features/admin/views/PasswordView.vue'
 import SettingsView from '@/features/admin/views/SettingsView.vue'
 
@@ -67,6 +68,7 @@ describe('router', () => {
     ['admin-employees', EmployeesView],
     ['admin-settings', SettingsView],
     ['admin-password', PasswordView],
+    ['admin-mfa', MfaView],
   ])('lazy-loads the %s route component', async (name, expected) => {
     await expect(load(named.get(name))).resolves.toBe(expected)
   })

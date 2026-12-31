@@ -17,6 +17,7 @@ describe("AuthController", () => {
     password: "hashed_password",
     phoneNumber: "1234567890",
     tokenVersion: 0,
+    mustChangePassword: false,
     createdAt: new Date("2025-01-01"),
     updatedAt: new Date("2025-01-01"),
     hashPassword: jest.fn(),
@@ -100,24 +101,10 @@ describe("AuthController", () => {
   });
 
   describe("getProfile", () => {
-    it("should return the authenticated user", () => {
-      const result = controller.getProfile(mockUser);
+    it("returns the user that JwtStrategy attached to the request", () => {
+      const profile = { ...mockUser, mfaEnabled: true, setupRequired: null };
 
-      expect(result).toEqual(mockUser);
-    });
-
-    it("should return user without password field", () => {
-      const userWithPassword: User = {
-        ...mockUser,
-        password: "hashed_password",
-        hashPassword: jest.fn(),
-        validatePassword: jest.fn(),
-      };
-      const result = controller.getProfile(userWithPassword);
-
-      expect(result).toEqual(userWithPassword);
-      // In practice the JwtStrategy never includes password in the user object
-      // The guard ensures only authenticated users reach this endpoint
+      expect(controller.getProfile(profile)).toBe(profile);
     });
   });
 

@@ -184,6 +184,7 @@ describe('UsersService', () => {
       expect(mockUserRepository.update).toHaveBeenLastCalledWith('user-1', {
         password: 'newHash',
         tokenVersion: nextTokenVersion,
+        mustChangePassword: false,
       });
       expect(nextTokenVersion()).toBe('"token_version" + 1');
     });

@@ -1,6 +1,7 @@
 import { defineStore } from "pinia";
 import { AxiosError } from "axios";
 import api from "@/lib/api";
+import { extractErrorMessage } from "@/lib/errors";
 
 interface AuthState {
   token: string | null;
@@ -8,6 +9,8 @@ interface AuthState {
   isAuthenticated: boolean;
   error: string | null;
   isLoading: boolean;
+  /** Set when the password was right and the server now wants a code. */
+  challengeToken: string | null;
 }
 
 interface User {
@@ -16,6 +19,9 @@ interface User {
   firstName: string;
   lastName: string;
   role: "customer" | "admin" | "employee";
+  mfaEnabled?: boolean;
+  /** The API refuses the staff routes until this is done; the router sends the user there. */
+  setupRequired?: "password" | "mfa" | null;
 }
 
 interface LoginCredentials {
@@ -26,6 +32,11 @@ interface LoginCredentials {
 interface AuthResponse {
   token: string;
   user: User;
+}
+
+interface MfaChallenge {
+  mfaRequired: true;
+  challengeToken: string;
 }
 
 interface ErrorResponse {
@@ -103,6 +114,7 @@ export const useAuthStore = defineStore("auth", {
     isAuthenticated: !!localStorage.getItem("admin_token"),
     error: null,
     isLoading: false,
+    challengeToken: null,
   }),
 
   getters: {
@@ -113,15 +125,22 @@ export const useAuthStore = defineStore("auth", {
   },
 
   actions: {
+    /** False means not signed in yet: either `error` or `challengeToken` is set. */
     async login(credentials: LoginCredentials): Promise<boolean> {
+      this.challengeToken = null;
       try {
         this.isLoading = true;
         this.error = null;
 
-        const response = await api.post<AuthResponse>(
+        const response = await api.post<AuthResponse | MfaChallenge>(
           "/auth/login",
           credentials
         );
+
+        if ("mfaRequired" in response.data) {
+          this.challengeToken = response.data.challengeToken;
+          return false;
+        }
 
         const { token, user } = response.data;
 
@@ -145,6 +164,41 @@ export const useAuthStore = defineStore("auth", {
       }
     },
 
+    /** Second login step. An expired challenge sends the user back to the password. */
+    async verifyMfa(code: string): Promise<boolean> {
+      this.isLoading = true;
+      this.error = null;
+      try {
+        const response = await api.post<AuthResponse>("/auth/mfa/verify", {
+          challengeToken: this.challengeToken,
+          code,
+        });
+        this.setToken(response.data.token);
+        this.user = response.data.user;
+        this.challengeToken = null;
+        return true;
+      } catch (error) {
+        this.error = extractErrorMessage(error, "Kunne ikke sjekke koden. Prøv igjen");
+        if (error instanceof AxiosError && error.response?.status === 401) {
+          this.challengeToken = null;
+        }
+        return false;
+      } finally {
+        this.isLoading = false;
+      }
+    },
+
+    cancelMfa() {
+      this.challengeToken = null;
+      this.error = null;
+    },
+
+    /** Fetches the profile again after a password or MFA change. */
+    async refreshUser() {
+      const response = await api.get<User>("/auth/profile");
+      this.user = response.data;
+    },
+
     /** Starts using a new session token (after sign-in or a password change). */
     setToken(token: string) {
       this.token = token;
@@ -158,6 +212,7 @@ export const useAuthStore = defineStore("auth", {
       this.user = null;
       this.isAuthenticated = false;
       this.error = null;
+      this.challengeToken = null;
 
       // Remove token from localStorage
       localStorage.removeItem("admin_token");

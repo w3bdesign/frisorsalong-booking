@@ -52,6 +52,16 @@ describe('adminGuard', () => {
       await expect(adminGuard(route({ admin: true }))).resolves.toBe(true)
     })
 
+    it.each([
+      ['password' as const, 'admin-password'],
+      ['mfa' as const, 'admin-mfa'],
+    ])('keeps the user on the %s page until the setup is done', async (setupRequired, page) => {
+      vi.spyOn(authStore, 'checkAuth').mockResolvedValue(true)
+      authStore.user = { ...user('admin'), setupRequired }
+      await expect(adminGuard(route({ admin: true }))).resolves.toEqual({ name: page })
+      await expect(adminGuard({ ...route({ admin: true }), name: page })).resolves.toBe(true)
+    })
+
     it('redirects employees away from admin-only routes', async () => {
       vi.spyOn(authStore, 'checkAuth').mockResolvedValue(true)
       authStore.user = user('employee')

@@ -15,8 +15,10 @@ import {
 const FIELD_LABELS: Readonly<Partial<Record<string, string>>> = {
   availability: "Tilgjengelighet",
   cancellationReason: "Årsak til avbestilling",
+  challengeToken: "Innloggingen",
   close: "Stengetiden",
   closedDates: "Stengte dager",
+  code: "Koden",
   dailyBookingLimit: "Den daglige grensen",
   currentPassword: "Nåværende passord",
   customerId: "Kunde",
@@ -70,9 +72,10 @@ const RULES: Readonly<Partial<Record<string, string>>> = {
 /** Field-specific wording where the generic rule is too vague. */
 const OVERRIDES: Readonly<Partial<Record<string, string>>> = {
   "email.isEmail": "Vennligst oppgi en gyldig e-postadresse",
-  "password.minLength": "Passordet må være minst 8 tegn langt",
+  "password.minLength": "Passordet må være minst 15 tegn langt",
+  "password.maxLength": "Passordet kan være høyst 72 tegn langt",
   "currentPassword.minLength": "Skriv inn det nåværende passordet",
-  "newPassword.minLength": "Det nye passordet må være minst 8 tegn langt",
+  "newPassword.minLength": "Det nye passordet må være minst 15 tegn langt",
   "newPassword.maxLength": "Det nye passordet kan være høyst 72 tegn langt",
 };
 

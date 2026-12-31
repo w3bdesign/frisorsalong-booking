@@ -37,11 +37,12 @@ export class UsersService {
     return this.findOne(id);
   }
 
-  /** Stores a new password hash and ends all sessions signed in with the old password. */
+  /** Stores a password the user chose and ends all sessions signed in with the old password. */
   async setPassword(id: string, passwordHash: string): Promise<User> {
     await this.usersRepository.update(id, {
       password: passwordHash,
       tokenVersion: nextTokenVersion,
+      mustChangePassword: false,
     });
     return this.findOne(id);
   }

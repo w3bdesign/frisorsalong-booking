@@ -4,7 +4,9 @@ import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from './auth.module';
 import { UsersModule } from '../users/users.module';
+import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
+import { MfaController } from './mfa/mfa.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { RolesGuard } from './guards/roles.guard';
 import { User } from '../users/entities/user.entity';
@@ -111,7 +113,7 @@ describe('AuthModule', () => {
 
     it('should have the correct controllers', () => {
       const controllers = Reflect.getMetadata('controllers', AuthModule) as Constructor<unknown>[];
-      expect(controllers).toHaveLength(1);
+      expect(controllers).toEqual([AuthController, MfaController]);
     });
   });
 

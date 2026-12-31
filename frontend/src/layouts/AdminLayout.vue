@@ -94,6 +94,7 @@ const links = computed(() => [
       ]
     : []),
   { name: "admin-password", label: "Passord" },
+  { name: "admin-mfa", label: "Totrinn" },
 ]);
 
 const handleLogout = () => {

@@ -7,9 +7,9 @@ import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 
-/** An 8-character temporary password from a cryptographically secure source. */
+/** A 16-character temporary password from a cryptographically secure source. */
 function generateTemporaryPassword(): string {
-  return randomBytes(6).toString('base64url');
+  return randomBytes(12).toString('base64url');
 }
 import { User, UserRole, nextTokenVersion } from '../users/entities/user.entity';
 import { Booking } from '../bookings/entities/booking.entity';
@@ -53,7 +53,8 @@ export class EmployeesService {
       firstName: createEmployeeDto.firstName,
       lastName: createEmployeeDto.lastName,
       password: hashedPassword,
-      role: UserRole.EMPLOYEE
+      role: UserRole.EMPLOYEE,
+      mustChangePassword: true,
     });
 
     const savedUser = await this.userRepository.save(user);
@@ -194,6 +195,7 @@ export class EmployeesService {
     await this.userRepository.update(employee.user.id, {
       password: hashedPassword,
       tokenVersion: nextTokenVersion,
+      mustChangePassword: true,
     });
 
     return { temporaryPassword };

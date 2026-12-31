@@ -1,10 +1,12 @@
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import request from "supertest";
 import { DataSource } from "typeorm";
 import { WalkInRetentionService } from "../src/users/walk-in-retention.service";
+import { codeForStep, stepAt } from "../src/auth/mfa/totp";
+import { open } from "../src/auth/mfa/secret-box";
 import { createValidationPipe } from "../src/config/validation";
 import { osloDateString } from "../src/config/time";
 
@@ -24,6 +26,7 @@ if (!E2E_DATABASE_URL) {
 // Credentials are generated per run; nothing secret-looking lives in the code.
 const WEBHOOK_SECRET = randomUUID();
 const ADMIN = { email: "admin@e2e.test", password: `A1!${randomUUID()}` };
+const MFA_KEY = randomBytes(32);
 const CUSTOMER_PASSWORD = `C1!${randomUUID()}`;
 
 Object.assign(process.env, {
@@ -31,6 +34,7 @@ Object.assign(process.env, {
   DATABASE_URL: E2E_DATABASE_URL,
   DATABASE_SSL: process.env.E2E_DATABASE_SSL ?? "false",
   JWT_SECRET: randomUUID(),
+  MFA_ENCRYPTION_KEY: MFA_KEY.toString("base64"),
   PAYMENT_PROVIDER: "fake",
   FAKE_PAYMENT_WEBHOOK_SECRET: WEBHOOK_SECRET,
   ADMIN_EMAIL: ADMIN.email,
@@ -68,6 +72,9 @@ describe("Frisørsalong API (e2e)", () => {
   let server: Server;
   let dataSource: DataSource;
   let service: ServiceBody;
+  /** A signed-in admin with MFA on; tests that end the session replace it. */
+  let adminSession: string;
+  let adminRecoveryCodes: string[];
 
   beforeAll(async () => {
     // Imported after the environment is set: these read process.env at load time.
@@ -105,7 +112,39 @@ describe("Frisørsalong API (e2e)", () => {
 
     const services = await request(server).get("/api/services").expect(200);
     service = (services.body as ServiceBody[])[0];
+
+    const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
+    const enabled = await enableMfa((login.body as { token: string }).token, ADMIN.password);
+    adminSession = enabled.token;
+    adminRecoveryCodes = enabled.recoveryCodes;
   });
+
+  const bearer = (token: string): [string, string] => ["Authorization", `Bearer ${token}`];
+
+  /** The code the user's app would show `steps` × 30 seconds from now. */
+  const appCode = async (userId: string, steps = 0): Promise<string> => {
+    const [{ secret }] = await dataSource.query<[{ secret: string }]>(
+      `SELECT secret FROM user_mfa WHERE user_id = $1`,
+      [userId],
+    );
+    return codeForStep(open(MFA_KEY, secret, userId), stepAt(new Date()) + steps);
+  };
+
+  const enableMfa = async (token: string, password: string) => {
+    const profile = await request(server).get("/api/auth/profile").set(...bearer(token)).expect(200);
+    const { id } = profile.body as { id: string };
+    await request(server)
+      .post("/api/auth/mfa/setup")
+      .set(...bearer(token))
+      .send({ currentPassword: password })
+      .expect(200);
+    const confirmed = await request(server)
+      .post("/api/auth/mfa/confirm")
+      .set(...bearer(token))
+      .send({ code: await appCode(id) })
+      .expect(200);
+    return { id, ...(confirmed.body as { token: string; recoveryCodes: string[] }) };
+  };
 
   afterAll(async () => {
     await app.close();
@@ -278,9 +317,8 @@ describe("Frisørsalong API (e2e)", () => {
   describe("staff", () => {
     let token: string;
 
-    beforeAll(async () => {
-      const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
-      token = (login.body as { token: string }).token;
+    beforeAll(() => {
+      token = adminSession;
     });
 
     it("rejects a wrong password", async () => {
@@ -332,7 +370,7 @@ describe("Frisørsalong API (e2e)", () => {
       const wrong = await change({ currentPassword: "feil-passord", newPassword }).expect(400);
       expect((wrong.body as { message: string }).message).toBe("Det nåværende passordet er feil");
       const short = await change({ currentPassword: ADMIN.password, newPassword: "kort" }).expect(400);
-      expect((short.body as { message: string[] }).message).toContain("Det nye passordet må være minst 8 tegn langt");
+      expect((short.body as { message: string[] }).message).toContain("Det nye passordet må være minst 15 tegn langt");
 
       const changed = await change({ currentPassword: ADMIN.password, newPassword }).expect(200);
       const freshToken = (changed.body as { token: string }).token;
@@ -346,6 +384,7 @@ describe("Frisørsalong API (e2e)", () => {
       // Put it back for the tests that log in later.
       const restored = await change({ currentPassword: newPassword, newPassword: ADMIN.password }).expect(200);
       token = (restored.body as { token: string }).token;
+      adminSession = token;
     });
 
     it("never sends password hashes or session data to the client", async () => {
@@ -381,7 +420,7 @@ describe("Frisørsalong API (e2e)", () => {
     });
 
     describe("employee access", () => {
-      const auth = (value: string): [string, string] => ["Authorization", `Bearer ${value}`];
+      const auth = bearer;
       const login = (email: string, password: string) =>
         request(server).post("/api/auth/login").set("X-Forwarded-For", `client-of-${email}`).send({ email, password });
 
@@ -437,6 +476,137 @@ describe("Frisørsalong API (e2e)", () => {
       });
     });
 
+    describe("temporary passwords and MFA", () => {
+      const EMAIL = "ny@e2e.test";
+      const from = { "X-Forwarded-For": "client-of-mfa-tests" };
+      const post = (path: string, body: object, session?: string) => {
+        const call = request(server).post(`/api/auth/${path}`).set(from);
+        return (session ? call.set(...bearer(session)) : call).send(body);
+      };
+      const challengeFor = async (password: string): Promise<string> => {
+        const login = await post("login", { email: EMAIL, password }).expect(201);
+        expect(login.body).toEqual({ mfaRequired: true, challengeToken: expect.any(String) as string });
+        return (login.body as { challengeToken: string }).challengeToken;
+      };
+      const newPassword = `N3!${randomUUID()}`;
+      let employeeId: string;
+      let session: string;
+      let userId: string;
+      let recoveryCodes: string[];
+
+      it("keeps the staff routes closed until a temporary password is replaced", async () => {
+        const created = await request(server)
+          .post("/api/employees")
+          .set(...bearer(token))
+          .send({ email: EMAIL, firstName: "Ny", lastName: "Ansatt", specializations: [] })
+          .expect(201);
+        const { employee, temporaryPassword } = created.body as {
+          employee: { id: string };
+          temporaryPassword: string;
+        };
+        employeeId = employee.id;
+        expect(temporaryPassword).toHaveLength(16);
+
+        const login = await post("login", { email: EMAIL, password: temporaryPassword }).expect(201);
+        expect(login.body).toMatchObject({ user: { setupRequired: "password" } });
+        const first = (login.body as { token: string }).token;
+        const closed = await request(server).get("/api/bookings/upcoming").set(...bearer(first)).expect(403);
+        expect(closed.body).toMatchObject({ code: "PASSWORD_CHANGE_REQUIRED" });
+
+        const changed = await request(server)
+          .patch("/api/auth/password")
+          .set(from)
+          .set(...bearer(first))
+          .send({ currentPassword: temporaryPassword, newPassword })
+          .expect(200);
+        session = (changed.body as { token: string }).token;
+        // MFA is optional for employees.
+        await request(server).get("/api/bookings/upcoming").set(...bearer(session)).expect(200);
+      });
+
+      it("turns MFA on and then asks for a code at login", async () => {
+        await post("mfa/setup", { currentPassword: "feil-passord" }, session).expect(400);
+        const before = session;
+        ({ id: userId, token: session, recoveryCodes } = await enableMfa(session, newPassword));
+
+        await request(server).get("/api/auth/profile").set(...bearer(before)).expect(401);
+        const profile = await request(server).get("/api/auth/profile").set(...bearer(session)).expect(200);
+        expect(profile.body).toMatchObject({ mfaEnabled: true, setupRequired: null });
+        await post("mfa/setup", { currentPassword: newPassword }, session).expect(409);
+
+        const challengeToken = await challengeFor(newPassword);
+        await request(server).get("/api/auth/profile").set(...bearer(challengeToken)).expect(401);
+        await post("mfa/verify", { challengeToken: session, code: recoveryCodes[0] }).expect(401);
+      });
+
+      it("accepts one code once, even in parallel", async () => {
+        const challengeToken = await challengeFor(newPassword);
+        const code = await appCode(userId, 1);
+
+        const answers = await Promise.all(
+          Array.from({ length: 4 }, () => post("mfa/verify", { challengeToken, code })),
+        );
+        expect(answers.map((answer) => answer.status).sort((a, b) => a - b)).toEqual([200, 400, 400, 400]);
+        const winner = answers.find((answer) => answer.status === 200);
+        session = (winner?.body as { token: string }).token;
+        await request(server).get("/api/bookings/upcoming").set(...bearer(session)).expect(200);
+      });
+
+      it("accepts a recovery code once and locks after five wrong codes", async () => {
+        const other = { "X-Forwarded-For": "client-of-lock-test" };
+        const verify = (challengeToken: string, code: string) =>
+          request(server).post("/api/auth/mfa/verify").set(other).send({ challengeToken, code });
+        const challengeToken = await challengeFor(newPassword);
+
+        await verify(challengeToken, recoveryCodes[0]).expect(200);
+        await verify(challengeToken, recoveryCodes[0]).expect(400);
+        const answers = await Promise.all(Array.from({ length: 4 }, () => verify(challengeToken, "feil")));
+        expect(answers.filter((answer) => answer.status === 429)).toHaveLength(1);
+        const locked = await verify(challengeToken, recoveryCodes[1]).expect(429);
+        expect((locked.body as { message: string }).message).toBe(
+          "For mange feil koder. Prøv igjen om 15 minutter.",
+        );
+      });
+
+      it("stores neither the secret nor the recovery codes in readable form", async () => {
+        const rows = await dataSource.query<object[]>(`SELECT * FROM user_mfa WHERE user_id = $1`, [userId]);
+        const text = JSON.stringify(rows);
+        for (const code of recoveryCodes) {
+          expect(text).not.toContain(code);
+          expect(text).not.toContain(code.replaceAll("-", ""));
+        }
+        await request(server).delete(`/api/employees/${employeeId}`).set(...bearer(token)).expect(200);
+      });
+
+      it("keeps the staff routes closed to an admin without MFA", async () => {
+        const verify = await post("login", ADMIN).expect(201);
+        const { challengeToken } = verify.body as { challengeToken: string };
+        const signedIn = await post("mfa/verify", { challengeToken, code: adminRecoveryCodes[0] }).expect(200);
+        const session = (signedIn.body as { token: string }).token;
+        await request(server).get("/api/employees").set(...bearer(session)).expect(200);
+
+        await post("mfa/disable", { currentPassword: ADMIN.password }, session).expect(204);
+        const closed = await request(server).get("/api/employees").set(...bearer(session)).expect(403);
+        expect(closed.body).toMatchObject({ code: "MFA_SETUP_REQUIRED" });
+
+        const enabled = await enableMfa(session, ADMIN.password);
+        token = enabled.token;
+        adminSession = token;
+        await request(server).get("/api/employees").set(...bearer(token)).expect(200);
+      });
+
+      it("lets the server operator reset MFA for a lost phone", async () => {
+        const { resetMfa } = await import("../src/database/scripts/run-reset-mfa");
+        await expect(resetMfa(dataSource, "ukjent@e2e.test")).rejects.toThrow("No user");
+
+        await resetMfa(dataSource, EMAIL);
+
+        await request(server).get("/api/auth/profile").set(...bearer(session)).expect(401);
+        const rows = await dataSource.query<object[]>(`SELECT 1 FROM user_mfa WHERE user_id = $1`, [userId]);
+        expect(rows).toHaveLength(0);
+      });
+    });
+
     it("lists upcoming bookings for staff only", async () => {
       await request(server).get("/api/bookings/upcoming").expect(401);
       await request(server)
@@ -484,8 +654,7 @@ describe("Frisørsalong API (e2e)", () => {
 
   describe("concurrent scheduling", () => {
     it("lets only one of two simultaneous bookings take a slot", async () => {
-      const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
-      const token = (login.body as { token: string }).token;
+      const token = adminSession;
       const [{ id: employeeId }] = await dataSource.query<[{ id: string }]>(
         `SELECT id FROM employees LIMIT 1`,
       );
@@ -619,9 +788,8 @@ describe("Frisørsalong API (e2e)", () => {
     const save = (body: object, token = adminToken) =>
       request(server).put("/api/shop/settings").set("Authorization", `Bearer ${token}`).send(body);
 
-    beforeAll(async () => {
-      const login = await request(server).post("/api/auth/login").send(ADMIN).expect(201);
-      adminToken = (login.body as { token: string }).token;
+    beforeAll(() => {
+      adminToken = adminSession;
     });
 
     afterAll(async () => {

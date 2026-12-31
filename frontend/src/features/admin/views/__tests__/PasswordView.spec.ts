@@ -6,7 +6,9 @@ import api from '@/lib/api'
 import { useAuthStore } from '../../stores/auth'
 import PasswordView from '../PasswordView.vue'
 
-vi.mock('@/lib/api', () => ({ default: { patch: vi.fn() } }))
+const push = vi.fn()
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/lib/api', () => ({ default: { get: vi.fn(), patch: vi.fn() } }))
 const mockPatch = vi.mocked(api.patch)
 
 const fill = async (current: string, next: string, repeat = next) => {
@@ -22,6 +24,7 @@ const fill = async (current: string, next: string, repeat = next) => {
 describe('PasswordView', () => {
   beforeEach(() => {
     mockPatch.mockReset()
+    push.mockReset()
     localStorage.clear()
     setActivePinia(createPinia())
   })
@@ -41,7 +44,29 @@ describe('PasswordView', () => {
     expect(localStorage.getItem('admin_token')).toBe('new-token')
     expect((wrapper.find('#password-current').element as HTMLInputElement).value).toBe('')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(push).not.toHaveBeenCalled()
     expect(wrapper.find('button[type="submit"]').text()).toBe('Bytt passord')
+  })
+
+  it('moves on after a temporary password is replaced', async () => {
+    const user = { id: '1', email: 'a@b.no', firstName: 'A', lastName: 'B', role: 'employee' as const }
+    useAuthStore().user = { ...user, setupRequired: 'password' }
+    mockPatch.mockResolvedValue({ data: { token: 'new-token' } })
+    vi.mocked(api.get).mockResolvedValue({ data: { ...user, setupRequired: null } })
+
+    const wrapper = await fill('midlertidig', 'et-langt-nytt-passord')
+
+    expect(api.get).toHaveBeenCalledWith('/auth/profile')
+    expect(useAuthStore().user?.setupRequired).toBeNull()
+    expect(push).toHaveBeenCalledWith({ name: 'admin-dashboard' })
+    expect(wrapper.text()).not.toContain('midlertidig passord')
+  })
+
+  it('explains why a temporary password must be replaced', () => {
+    useAuthStore().user = {
+      id: '1', email: 'a@b.no', firstName: 'A', lastName: 'B', role: 'employee', setupRequired: 'password',
+    }
+    expect(mount(PasswordView).text()).toContain('Du har et midlertidig passord')
   })
 
   it('stops when the new passwords differ', async () => {

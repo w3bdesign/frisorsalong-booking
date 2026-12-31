@@ -54,6 +54,10 @@ export class User {
   @Exclude()
   tokenVersion!: number;
 
+  /** Set while the password is a temporary one that an admin has seen. */
+  @Column({ name: "must_change_password", type: "boolean", default: false })
+  mustChangePassword!: boolean;
+
   @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;
 
