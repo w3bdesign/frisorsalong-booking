@@ -123,6 +123,26 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml run --rm 
 
 They are logged out everywhere, and an admin must scan a new QR code at the next login.
 
+## Audit log
+
+The table `audit_events` records sign-ins (also failed ones), password and
+two-step login changes, and staff changes to employees, bookings, orders and
+the salon settings. It holds ids, never names, emails or the changed values.
+Admins read it, newest first, at `GET /api/audit-events?page=1&pageSize=50`;
+there is no page for it in the admin panel yet. On the server:
+
+```bash
+docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml exec db sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT * FROM audit_events ORDER BY occurred_at DESC LIMIT 50"'
+```
+
+Events are kept for 365 days and deleted every night at 03:45. A database
+trigger refuses to change them, or delete them sooner. That stops the app, not
+someone who owns the database, so the nightly backups are the second copy.
+
+Privacy: sign-in events include the IP address, which is personal data. Tell
+staff that it is stored for a year.
+
 ## Logs
 
 `docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml logs -f backend`.

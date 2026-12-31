@@ -6,7 +6,8 @@ import { ShopSettingsDto, ShopStatusDto, UpdateShopSettingsDto } from "./dto/sho
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
-import { UserRole } from "../users/entities/user.entity";
+import { GetUser } from "../auth/decorators/get-user.decorator";
+import { User, UserRole } from "../users/entities/user.entity";
 
 @ApiTags("shop")
 @Controller("shop")
@@ -42,7 +43,7 @@ export class ShopsController {
   @ApiBearerAuth()
   @ApiOperation({ summary: "Save all salon settings at once (admin only)" })
   @ApiOkResponse({ type: ShopSettingsDto })
-  updateSettings(@Body() dto: UpdateShopSettingsDto): Promise<ShopSettingsDto> {
-    return this.shopsService.updateSettings(dto);
+  updateSettings(@Body() dto: UpdateShopSettingsDto, @GetUser() user: User): Promise<ShopSettingsDto> {
+    return this.shopsService.updateSettings(dto, user.id);
   }
 }

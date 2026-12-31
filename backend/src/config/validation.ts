@@ -32,6 +32,8 @@ const FIELD_LABELS: Readonly<Partial<Record<string, string>>> = {
   notes: "Notater",
   open: "Åpningstiden",
   openingHours: "Åpningstidene",
+  page: "Sidetallet",
+  pageSize: "Sidestørrelsen",
   password: "Passordet",
   phoneNumber: "Telefonnummeret",
   serviceId: "Tjeneste",

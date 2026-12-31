@@ -114,11 +114,12 @@ describe("OrdersController", () => {
 
       mockOrdersService.createFromBooking.mockResolvedValue(mockOrder);
 
-      const result = await controller.create(bookingId);
+      const result = await controller.create(bookingId, mockAdminUser);
 
       expect(result).toEqual(mockOrder);
       expect(mockOrdersService.createFromBooking).toHaveBeenCalledWith(
-        bookingId
+        bookingId,
+        mockAdminUser.id,
       );
     });
   });

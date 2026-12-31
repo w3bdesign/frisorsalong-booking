@@ -96,6 +96,10 @@ class MockConfigService extends ConfigService {
 const mockConfigService = new MockConfigService();
 
 // Mock feature modules
+jest.mock("./audit/audit.module", () => ({
+  AuditModule: class MockAuditModule extends BaseMockModule {},
+}));
+
 jest.mock("./auth/auth.module", () => ({
   AuthModule: class MockAuthModule extends BaseMockModule {},
 }));

@@ -1,3 +1,4 @@
+import { AuditService } from '../audit/audit.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { FindOneOptions } from 'typeorm';
@@ -27,6 +28,12 @@ describe('UsersService', () => {
     update: jest.fn(),
   };
 
+  const manager = { getRepository: () => mockUserRepository };
+  Object.assign(mockUserRepository, {
+    manager: { transaction: (work: (value: typeof manager) => unknown) => work(manager) },
+  });
+  const mockAudit = { record: jest.fn() };
+
   const mockEmployeeRepository = { exists: jest.fn() };
 
   beforeEach(async () => {
@@ -41,6 +48,7 @@ describe('UsersService', () => {
           provide: getRepositoryToken(Employee),
           useValue: mockEmployeeRepository,
         },
+        { provide: AuditService, useValue: mockAudit },
       ],
     }).compile();
 
@@ -186,6 +194,10 @@ describe('UsersService', () => {
         tokenVersion: nextTokenVersion,
         mustChangePassword: false,
       });
+      expect(mockAudit.record).toHaveBeenCalledWith(
+        { action: 'password.change', actorId: 'user-1', target: { type: 'user', id: 'user-1' } },
+        manager,
+      );
       expect(nextTokenVersion()).toBe('"token_version" + 1');
     });
   });

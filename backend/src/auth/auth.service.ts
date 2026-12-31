@@ -11,6 +11,8 @@ import {
 
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcrypt";
+import { AuditAction, AuditOutcome } from "../audit/audit-event.entity";
+import { AuditService } from "../audit/audit.service";
 import { UsersService } from "../users/users.service";
 import { ChangePasswordDto, LoginDto, RegisterDto, VerifyMfaDto } from "./dto";
 import {
@@ -52,6 +54,7 @@ export class AuthService {
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly mfaService: MfaService,
+    private readonly audit: AuditService,
   ) {}
 
   async register(registerDto: RegisterDto): Promise<AuthResponse> {
@@ -82,10 +85,12 @@ export class AuthService {
     }
   }
 
-  async login(loginDto: LoginDto): Promise<AuthResponse | MfaChallenge> {
+  async login(loginDto: LoginDto, ip?: string): Promise<AuthResponse | MfaChallenge> {
     try {
       const user = await this.usersService.findByEmail(loginDto.email);
       if (!user) {
+        // The address that was tried is personal data, so the event only says that somebody tried.
+        await this.audit.record({ action: "login", outcome: "failure", ip });
         throw new UnauthorizedException("Ugyldige innloggingsdetaljer");
       }
 
@@ -94,16 +99,20 @@ export class AuthService {
         user.password,
       );
       if (!isPasswordValid) {
+        await this.recordSignIn(user, "login", "failure", ip);
         throw new UnauthorizedException("Ugyldige innloggingsdetaljer");
       }
       // Same answer as a wrong password: don't reveal that the account exists.
       if (await this.usersService.isDeactivatedEmployee(user.id)) {
+        await this.recordSignIn(user, "login", "failure", ip);
         throw new UnauthorizedException("Ugyldige innloggingsdetaljer");
       }
 
       if (await this.mfaService.isEnabled(user.id)) {
+        await this.recordSignIn(user, "login.challenge", "success", ip);
         return { mfaRequired: true, challengeToken: this.generateChallenge(user) };
       }
+      await this.recordSignIn(user, "login", "success", ip);
       return this.session(user, false);
     } catch (error: unknown) {
       if (error instanceof UnauthorizedException) {
@@ -119,7 +128,7 @@ export class AuthService {
    * end; the returned token replaces the caller's own.
    */
   async changePassword(userId: string, dto: ChangePasswordDto): Promise<{ token: string }> {
-    await this.requirePassword(userId, dto.currentPassword);
+    await this.requirePassword(userId, dto.currentPassword, "password.change");
     if (dto.newPassword === dto.currentPassword) {
       throw new BadRequestException("Det nye passordet må være forskjellig fra det gamle");
     }
@@ -129,7 +138,7 @@ export class AuthService {
   }
 
   /** Second login step: the challenge from `login` plus a code from the app (or a recovery code). */
-  async verifyMfa(dto: VerifyMfaDto): Promise<AuthResponse> {
+  async verifyMfa(dto: VerifyMfaDto, ip?: string): Promise<AuthResponse> {
     const challenge = this.readChallenge(dto.challengeToken);
     const user = await this.usersService.findOne(challenge.sub);
     // The password was changed or the employee deactivated since the first step.
@@ -138,6 +147,7 @@ export class AuthService {
     }
 
     const result = await this.mfaService.check(user.id, dto.code);
+    await this.recordSignIn(user, "login.code", result === "ok" ? "success" : "failure", ip);
     if (result === "locked") {
       throw new HttpException(
         `For mange feil koder. Prøv igjen om ${String(LOCK_MINUTES)} minutter.`,
@@ -151,7 +161,7 @@ export class AuthService {
   }
 
   async beginMfa(userId: string, currentPassword: string): Promise<MfaSetup> {
-    return this.mfaService.begin(await this.requirePassword(userId, currentPassword));
+    return this.mfaService.begin(await this.requirePassword(userId, currentPassword, "mfa.enable"));
   }
 
   async confirmMfa(userId: string, code: string): Promise<{ recoveryCodes: string[]; token: string }> {
@@ -161,14 +171,28 @@ export class AuthService {
   }
 
   async disableMfa(userId: string, currentPassword: string): Promise<void> {
-    await this.requirePassword(userId, currentPassword);
+    await this.requirePassword(userId, currentPassword, "mfa.disable");
     await this.mfaService.disable(userId);
   }
 
-  /** Answers 400, not 401, for a wrong password: a 401 would log the user out of the admin panel. */
-  private async requirePassword(userId: string, password: string): Promise<User> {
+  /** Before the session exists there is no actor, only the account someone tries to open. */
+  private recordSignIn(user: User, action: AuditAction, outcome: AuditOutcome, ip?: string): Promise<void> {
+    return this.audit.record({ action, outcome, target: { type: "user", id: user.id }, ip });
+  }
+
+  /**
+   * Answers 400, not 401, for a wrong password: a 401 would log the user out of
+   * the admin panel. A wrong one is recorded as a failed `action`.
+   */
+  private async requirePassword(userId: string, password: string, action: AuditAction): Promise<User> {
     const user = await this.usersService.findOne(userId);
     if (!(await bcrypt.compare(password, user.password))) {
+      await this.audit.record({
+        action,
+        outcome: "failure",
+        actorId: userId,
+        target: { type: "user", id: userId },
+      });
       throw new BadRequestException("Det nåværende passordet er feil");
     }
     return user;

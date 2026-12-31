@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Patch, Body, UseGuards } from "@nestjs/common";
+import { Controller, Post, Get, Ip, Patch, Body, UseGuards } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
@@ -91,8 +91,8 @@ export class AuthController {
     status: 500,
     description: "Internal server error",
   })
-  async login(@Body() loginDto: LoginDto): Promise<AuthResponse | MfaChallenge> {
-    return this.authService.login(loginDto);
+  async login(@Body() loginDto: LoginDto, @Ip() ip: string): Promise<AuthResponse | MfaChallenge> {
+    return this.authService.login(loginDto, ip);
   }
 
   @Get("profile")

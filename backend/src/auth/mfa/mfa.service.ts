@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { createHash, randomBytes } from "node:crypto";
 import { IsNull, Not, Repository } from "typeorm";
+import { AuditService } from "../../audit/audit.service";
 import { User, nextTokenVersion } from "../../users/entities/user.entity";
 import { open, parseEncryptionKey, seal } from "./secret-box";
 import { matchStep, otpauthUrl, toBase32 } from "./totp";
@@ -39,6 +40,7 @@ export class MfaService {
     @InjectRepository(UserMfa)
     private readonly credentials: Repository<UserMfa>,
     config: ConfigService,
+    private readonly audit: AuditService,
   ) {
     const key = parseEncryptionKey(config.get<string>("MFA_ENCRYPTION_KEY"));
     if (!key) throw new Error("MFA_ENCRYPTION_KEY is not configured");
@@ -91,6 +93,10 @@ export class MfaService {
       credential.recoveryCodes = recoveryCodes.map(hashRecoveryCode);
       await repository.save(credential);
       await manager.getRepository(User).update(userId, { tokenVersion: nextTokenVersion });
+      await this.audit.record(
+        { action: "mfa.enable", actorId: userId, target: { type: "user", id: userId } },
+        manager,
+      );
       return recoveryCodes.map((recoveryCode) => recoveryCode.replace(/(.{4})(?=.)/g, "$1-"));
     });
   }
@@ -128,8 +134,14 @@ export class MfaService {
     });
   }
 
-  async disable(userId: string): Promise<void> {
-    await this.credentials.delete({ userId });
+  disable(userId: string): Promise<void> {
+    return this.credentials.manager.transaction(async (manager) => {
+      await manager.getRepository(UserMfa).delete({ userId });
+      await this.audit.record(
+        { action: "mfa.disable", actorId: userId, target: { type: "user", id: userId } },
+        manager,
+      );
+    });
   }
 
   private useAppCode(credential: UserMfa, code: string, now: Date): boolean {

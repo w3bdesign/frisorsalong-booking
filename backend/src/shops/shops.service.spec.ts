@@ -7,6 +7,7 @@ import {
   SALON_CLOSED_MESSAGE,
   ShopsService,
 } from "./shops.service";
+import { AuditService } from "../audit/audit.service";
 import { ShopCode } from "./entities/shop-code.entity";
 import {
   BadRequestException,
@@ -29,6 +30,11 @@ describe("ShopsService", () => {
     save: jest.fn(),
     update: jest.fn(),
   };
+  const manager = { getRepository: () => mockRepository };
+  Object.assign(mockRepository, {
+    manager: { transaction: (work: (value: typeof manager) => unknown) => work(manager) },
+  });
+  const mockAudit = { record: jest.fn() };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -38,6 +44,7 @@ describe("ShopsService", () => {
           provide: getRepositoryToken(ShopCode),
           useValue: mockRepository,
         },
+        { provide: AuditService, useValue: mockAudit },
       ],
     }).compile();
 
@@ -255,7 +262,12 @@ describe("ShopsService", () => {
       mockRepository.findOne.mockResolvedValueOnce({ ...shop });
       mockRepository.save.mockImplementationOnce((saved: ShopCode) => Promise.resolve(saved));
 
-      const result = await service.updateSettings(dto());
+      const result = await service.updateSettings(dto(), "admin-1");
+
+      expect(mockAudit.record).toHaveBeenCalledWith(
+        { action: "shop_settings.update", actorId: "admin-1", target: { type: "shop", id: shop.id } },
+        manager,
+      );
 
       expect(result).toEqual({
         shopName: "Ny salong",
@@ -276,7 +288,7 @@ describe("ShopsService", () => {
 
     it("refuses a day that closes before it opens, naming the day", async () => {
       await expect(
-        service.updateSettings(dto({ openingHours: { friday: { open: "17:00", close: "09:00" } } })),
+        service.updateSettings(dto({ openingHours: { friday: { open: "17:00", close: "09:00" } } }), "admin-1"),
       ).rejects.toThrow(new BadRequestException("Fredag: Åpningstiden må være før stengetiden"));
       expect(mockRepository.save).not.toHaveBeenCalled();
     });

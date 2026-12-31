@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, HttpCode, Ip, Post, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { AUTH_RATE_LIMIT } from "../../config/rate-limits";
@@ -24,8 +24,8 @@ export class MfaController {
   @ApiResponse({ status: 400, description: "Wrong or already used code" })
   @ApiResponse({ status: 401, description: "The challenge is invalid or has expired; log in again" })
   @ApiResponse({ status: 429, description: "Too many wrong codes" })
-  verify(@Body() dto: VerifyMfaDto): Promise<AuthResponse> {
-    return this.authService.verifyMfa(dto);
+  verify(@Body() dto: VerifyMfaDto, @Ip() ip: string): Promise<AuthResponse> {
+    return this.authService.verifyMfa(dto, ip);
   }
 
   @Post("setup")

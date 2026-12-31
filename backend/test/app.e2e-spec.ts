@@ -4,6 +4,7 @@ import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import request from "supertest";
 import { DataSource } from "typeorm";
+import { AuditRetentionService } from "../src/audit/audit-retention.service";
 import { WalkInRetentionService } from "../src/users/walk-in-retention.service";
 import { codeForStep, stepAt } from "../src/auth/mfa/totp";
 import { open } from "../src/auth/mfa/secret-box";
@@ -843,6 +844,150 @@ describe("Frisørsalong API (e2e)", () => {
       } finally {
         process.env.PAYMENT_MODE = "online";
       }
+    });
+  });
+
+  describe("audit log", () => {
+    interface AuditRow {
+      id: string;
+      occurredAt: string;
+      actorId: string | null;
+      action: string;
+      targetType: string | null;
+      targetId: string | null;
+      outcome: string;
+      ip: string | null;
+    }
+    const list = async (query = ""): Promise<{ items: AuditRow[]; total: number; page: number; pageSize: number }> => {
+      const response = await request(server).get(`/api/audit-events${query}`).set(...bearer(adminSession)).expect(200);
+      return response.body as { items: AuditRow[]; total: number; page: number; pageSize: number };
+    };
+    const latest = async (): Promise<AuditRow> => (await list("?pageSize=1")).items[0];
+    const login = (body: object, ip: string) =>
+      request(server).post("/api/auth/login").set("X-Forwarded-For", ip).send(body);
+    const newBooking = async (firstName: string): Promise<string> => {
+      const started = await startPayment({ serviceId: service.id, firstName }).expect(201);
+      return (started.body as PaymentBody).booking.id;
+    };
+    let adminId: string;
+
+    beforeAll(async () => {
+      const profile = await request(server).get("/api/auth/profile").set(...bearer(adminSession)).expect(200);
+      adminId = (profile.body as { id: string }).id;
+    });
+
+    it("is readable by admins only, one page at a time", async () => {
+      await request(server).get("/api/audit-events").expect(401);
+      const employee = await login({ email: "employee@e2e.test", password: process.env.EMPLOYEE_PASSWORD }, "198.51.100.1").expect(201);
+      const { token } = employee.body as { token: string };
+      await request(server).get("/api/audit-events").set(...bearer(token)).expect(403);
+
+      const first = await list("?pageSize=2");
+      const second = await list("?pageSize=2&page=2");
+      expect(first).toMatchObject({ page: 1, pageSize: 2 });
+      expect(first.total).toBeGreaterThan(4);
+      expect(new Set([...first.items, ...second.items].map(({ id }) => id)).size).toBe(4);
+      expect(first.items[0].occurredAt >= second.items[1].occurredAt).toBe(true);
+
+      const bad = await request(server).get("/api/audit-events?pageSize=1000").set(...bearer(adminSession)).expect(400);
+      expect((bad.body as { message: string[] }).message).toEqual(["Sidestørrelsen er for høy"]);
+    });
+
+    it("records sign-ins with their address, but never the email that was tried", async () => {
+      await login({ email: "ukjent@e2e.test", password: "feil" }, "198.51.100.2").expect(401);
+      expect(await latest()).toMatchObject({
+        action: "login", outcome: "failure", actorId: null, targetId: null, ip: "198.51.100.2",
+      });
+
+      await login({ email: ADMIN.email, password: "feil" }, "198.51.100.3").expect(401);
+      expect(await latest()).toMatchObject({
+        action: "login", outcome: "failure", actorId: null, targetId: adminId, ip: "198.51.100.3",
+      });
+    });
+
+    it("records who edited, cancelled and completed bookings", async () => {
+      const bookingId = await newBooking("Revisjon");
+      await request(server).put(`/api/bookings/${bookingId}`).set(...bearer(adminSession)).send({ notes: "Hemmelig notat" }).expect(200);
+      expect(await latest()).toMatchObject({
+        action: "booking.update", outcome: "success", actorId: adminId, targetType: "booking", targetId: bookingId, ip: null,
+      });
+
+      await request(server).put(`/api/bookings/${bookingId}/cancel`).set(...bearer(adminSession)).expect(200);
+      expect(await latest()).toMatchObject({ action: "booking.cancel", actorId: adminId, targetId: bookingId });
+
+      const order = await request(server)
+        .put(`/api/bookings/${await newBooking("Ferdig")}/complete`)
+        .set(...bearer(adminSession))
+        .expect(200);
+      expect(await latest()).toMatchObject({
+        action: "order.create", actorId: adminId, targetType: "order", targetId: (order.body as { id: string }).id,
+      });
+    });
+
+    it("records every kind of staff change", async () => {
+      const email = `${randomUUID()}@e2e.test`;
+      const created = await request(server)
+        .post("/api/employees")
+        .set(...bearer(adminSession))
+        .send({ firstName: "Revi", lastName: "Sor", email, specializations: [] })
+        .expect(201);
+      const { employee, temporaryPassword } = created.body as { employee: { id: string }; temporaryPassword: string };
+      const path = `/api/employees/${employee.id}`;
+      await request(server).patch(path).set(...bearer(adminSession)).send({ isActive: false }).expect(200);
+      await request(server).post(`${path}/restore`).set(...bearer(adminSession)).expect(201);
+
+      const signedIn = await login({ email, password: temporaryPassword }, "198.51.100.4").expect(201);
+      const enabled = await enableMfa((signedIn.body as { token: string }).token, temporaryPassword);
+      await request(server)
+        .post("/api/auth/mfa/disable")
+        .set(...bearer(enabled.token))
+        .send({ currentPassword: temporaryPassword })
+        .expect(204);
+
+      const { items } = await list("?pageSize=7");
+      expect([...items].reverse().map(({ action, actorId, targetId }) => [action, actorId, targetId])).toEqual([
+        ["employee.create", adminId, employee.id],
+        ["employee.update", adminId, employee.id],
+        ["employee.deactivate", adminId, employee.id],
+        ["employee.restore", adminId, employee.id],
+        ["login", null, enabled.id],
+        ["mfa.enable", enabled.id, enabled.id],
+        ["mfa.disable", enabled.id, enabled.id],
+      ]);
+    });
+
+    it("holds no personal data", async () => {
+      const text = JSON.stringify(await list("?pageSize=100"));
+      expect(text).not.toMatch(/@|Hemmelig|Revi|\$2[aby]\$/);
+    });
+
+    it("undoes the change when it cannot be recorded", async () => {
+      const bookingId = await newBooking("Uten spor");
+      await dataSource.query(
+        `ALTER TABLE audit_events ADD CONSTRAINT refuse_cancel CHECK (action <> 'booking.cancel') NOT VALID`,
+      );
+      try {
+        await request(server).put(`/api/bookings/${bookingId}/cancel`).set(...bearer(adminSession)).expect(500);
+      } finally {
+        await dataSource.query(`ALTER TABLE audit_events DROP CONSTRAINT refuse_cancel`);
+      }
+      const [{ status }] = await dataSource.query<[{ status: string }]>(`SELECT status FROM bookings WHERE id = $1`, [bookingId]);
+      expect(status).toBe("confirmed");
+    });
+
+    it("cannot be changed, and only events older than a year are deleted", async () => {
+      const { total } = await list("?pageSize=1");
+      const appendOnly = "audit_events is append-only";
+      await expect(dataSource.query(`UPDATE audit_events SET outcome = 'success'`)).rejects.toThrow(appendOnly);
+      await expect(dataSource.query(`DELETE FROM audit_events`)).rejects.toThrow(appendOnly);
+      await expect(dataSource.query(`TRUNCATE audit_events`)).rejects.toThrow(appendOnly);
+
+      await dataSource.query(
+        `INSERT INTO audit_events (occurred_at, action, outcome) VALUES
+          (now() - interval '366 days', 'login', 'failure'), (now() - interval '364 days', 'login', 'failure')`,
+      );
+      await expect(app.get(AuditRetentionService).deleteOldEvents()).resolves.toBe(1);
+      expect((await list("?pageSize=1")).total).toBe(total + 1);
     });
   });
 

@@ -86,17 +86,17 @@ describe("AuthController", () => {
     };
 
     it("should successfully login a user", async () => {
-      const result = await controller.login(loginDto);
+      const result = await controller.login(loginDto, "192.0.2.1");
 
       expect(result).toEqual(mockAuthResponse);
-      expect(mockAuthService.login).toHaveBeenCalledWith(loginDto);
+      expect(mockAuthService.login).toHaveBeenCalledWith(loginDto, "192.0.2.1");
     });
 
     it("should pass through service errors", async () => {
       const error = new Error("Login failed");
       mockAuthService.login.mockRejectedValueOnce(error);
 
-      await expect(controller.login(loginDto)).rejects.toThrow(error);
+      await expect(controller.login(loginDto, "192.0.2.1")).rejects.toThrow(error);
     });
   });
 

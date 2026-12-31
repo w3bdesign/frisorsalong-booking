@@ -119,10 +119,10 @@ describe("EmployeesController", () => {
     it("should create an employee successfully", async () => {
       mockEmployeesService.create.mockResolvedValue(createResponse);
 
-      const result = await controller.create(createEmployeeDto);
+      const result = await controller.create(createEmployeeDto, mockAdminUser);
 
       expect(result).toEqual(createResponse);
-      expect(service.create).toHaveBeenCalledWith(createEmployeeDto);
+      expect(service.create).toHaveBeenCalledWith(createEmployeeDto, "admin-id");
     });
 
     it("should handle duplicate email error", async () => {
@@ -132,7 +132,7 @@ describe("EmployeesController", () => {
         ),
       );
 
-      await expect(controller.create(createEmployeeDto)).rejects.toThrow(
+      await expect(controller.create(createEmployeeDto, mockAdminUser)).rejects.toThrow(
         "En bruker med denne e-postadressen eksisterer allerede",
       );
     });
@@ -143,10 +143,10 @@ describe("EmployeesController", () => {
       const resetResponse = { temporaryPassword: "newTemp123" };
       mockEmployeesService.resetPassword.mockResolvedValue(resetResponse);
 
-      const result = await controller.resetPassword("employee-1");
+      const result = await controller.resetPassword("employee-1", mockAdminUser);
 
       expect(result).toEqual(resetResponse);
-      expect(service.resetPassword).toHaveBeenCalledWith("employee-1");
+      expect(service.resetPassword).toHaveBeenCalledWith("employee-1", "admin-id");
     });
 
     it("should handle employee not found error", async () => {
@@ -154,7 +154,7 @@ describe("EmployeesController", () => {
         new NotFoundException("Fant ikke ansatt med ID non-existent"),
       );
 
-      await expect(controller.resetPassword("non-existent")).rejects.toThrow(
+      await expect(controller.resetPassword("non-existent", mockAdminUser)).rejects.toThrow(
         "Fant ikke ansatt med ID non-existent",
       );
     });
@@ -263,12 +263,13 @@ describe("EmployeesController", () => {
       const updatedEmployee = { ...mockEmployee, ...updateEmployeeDto };
       mockEmployeesService.update.mockResolvedValue(updatedEmployee);
 
-      const result = await controller.update("employee-1", updateEmployeeDto);
+      const result = await controller.update("employee-1", updateEmployeeDto, mockAdminUser);
 
       expect(result).toEqual(updatedEmployee);
       expect(service.update).toHaveBeenCalledWith(
         "employee-1",
         updateEmployeeDto,
+        "admin-id",
       );
     });
 
@@ -280,7 +281,7 @@ describe("EmployeesController", () => {
       );
 
       await expect(
-        controller.update("employee-1", updateEmployeeDto),
+        controller.update("employee-1", updateEmployeeDto, mockAdminUser),
       ).rejects.toThrow(
         "En bruker med denne e-postadressen eksisterer allerede",
       );
@@ -292,7 +293,7 @@ describe("EmployeesController", () => {
       );
 
       await expect(
-        controller.update("non-existent", updateEmployeeDto),
+        controller.update("non-existent", updateEmployeeDto, mockAdminUser),
       ).rejects.toThrow("Fant ikke ansatt med ID non-existent");
     });
   });
@@ -301,9 +302,9 @@ describe("EmployeesController", () => {
     it("should remove an employee successfully", async () => {
       mockEmployeesService.remove.mockResolvedValue(undefined);
 
-      await controller.remove("employee-1");
+      await controller.remove("employee-1", mockAdminUser);
 
-      expect(service.remove).toHaveBeenCalledWith("employee-1");
+      expect(service.remove).toHaveBeenCalledWith("employee-1", "admin-id");
     });
 
     it("should handle employee with future bookings error", async () => {
@@ -313,7 +314,7 @@ describe("EmployeesController", () => {
         ),
       );
 
-      await expect(controller.remove("employee-1")).rejects.toThrow(
+      await expect(controller.remove("employee-1", mockAdminUser)).rejects.toThrow(
         "Kan ikke slette ansatt med fremtidige bestillinger",
       );
     });
@@ -323,7 +324,7 @@ describe("EmployeesController", () => {
         new NotFoundException("Fant ikke ansatt med ID non-existent"),
       );
 
-      await expect(controller.remove("non-existent")).rejects.toThrow(
+      await expect(controller.remove("non-existent", mockAdminUser)).rejects.toThrow(
         "Fant ikke ansatt med ID non-existent",
       );
     });
@@ -333,9 +334,9 @@ describe("EmployeesController", () => {
     it("should restore an employee successfully", async () => {
       mockEmployeesService.restore.mockResolvedValue(undefined);
 
-      await controller.restore("employee-1");
+      await controller.restore("employee-1", mockAdminUser);
 
-      expect(service.restore).toHaveBeenCalledWith("employee-1");
+      expect(service.restore).toHaveBeenCalledWith("employee-1", "admin-id");
     });
 
     it("should handle employee not found error", async () => {
@@ -343,7 +344,7 @@ describe("EmployeesController", () => {
         new NotFoundException("Fant ikke ansatt med ID non-existent"),
       );
 
-      await expect(controller.restore("non-existent")).rejects.toThrow(
+      await expect(controller.restore("non-existent", mockAdminUser)).rejects.toThrow(
         "Fant ikke ansatt med ID non-existent",
       );
     });

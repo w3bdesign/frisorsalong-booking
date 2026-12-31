@@ -14,8 +14,8 @@ describe("MfaController", () => {
 
   it("passes the second login step on", async () => {
     const dto = { challengeToken: "c", code: "123456" };
-    await expect(controller.verify(dto)).resolves.toBe("session");
-    expect(auth.verifyMfa).toHaveBeenCalledWith(dto);
+    await expect(controller.verify(dto, "192.0.2.1")).resolves.toBe("session");
+    expect(auth.verifyMfa).toHaveBeenCalledWith(dto, "192.0.2.1");
   });
 
   it("sets MFA up and turns it off for the signed-in user only", async () => {

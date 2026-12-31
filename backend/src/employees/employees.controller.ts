@@ -26,8 +26,11 @@ export class EmployeesController {
 
   @Post()
   @Roles(UserRole.ADMIN)
-  async create(@Body() createEmployeeDto: CreateEmployeeDto): Promise<{ employee: Employee; temporaryPassword: string }> {
-    return this.employeesService.create(createEmployeeDto);
+  async create(
+    @Body() createEmployeeDto: CreateEmployeeDto,
+    @GetUser() user: User,
+  ): Promise<{ employee: Employee; temporaryPassword: string }> {
+    return this.employeesService.create(createEmployeeDto, user.id);
   }
 
   @Get()
@@ -51,25 +54,29 @@ export class EmployeesController {
 
   @Post(':id/reset-password')
   @Roles(UserRole.ADMIN)
-  async resetPassword(@Param('id') id: string): Promise<{ temporaryPassword: string }> {
-    return this.employeesService.resetPassword(id);
+  async resetPassword(@Param('id') id: string, @GetUser() user: User): Promise<{ temporaryPassword: string }> {
+    return this.employeesService.resetPassword(id, user.id);
   }
 
   @Patch(':id')
   @Roles(UserRole.ADMIN)
-  async update(@Param('id') id: string, @Body() updateEmployeeDto: UpdateEmployeeDto): Promise<Employee> {
-    return this.employeesService.update(id, updateEmployeeDto);
+  async update(
+    @Param('id') id: string,
+    @Body() updateEmployeeDto: UpdateEmployeeDto,
+    @GetUser() user: User,
+  ): Promise<Employee> {
+    return this.employeesService.update(id, updateEmployeeDto, user.id);
   }
 
   @Delete(':id')
   @Roles(UserRole.ADMIN)
-  async remove(@Param('id') id: string): Promise<void> {
-    return this.employeesService.remove(id);
+  async remove(@Param('id') id: string, @GetUser() user: User): Promise<void> {
+    return this.employeesService.remove(id, user.id);
   }
 
   @Post(':id/restore')
   @Roles(UserRole.ADMIN)
-  async restore(@Param('id') id: string): Promise<void> {
-    return this.employeesService.restore(id);
+  async restore(@Param('id') id: string, @GetUser() user: User): Promise<void> {
+    return this.employeesService.restore(id, user.id);
   }
 }

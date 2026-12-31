@@ -78,8 +78,8 @@ describe('OrdersModule', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const imports: (Type<unknown> | DynamicModule)[] = Reflect.getMetadata('imports', OrdersModule);
 
-    // Should have 3 imports: SharedModule, EmployeesModule, AuthModule
-    expect(imports).toHaveLength(3);
+    // Should have 4 imports: SharedModule, EmployeesModule, AuditModule, AuthModule
+    expect(imports).toHaveLength(4);
 
     // Get all module names
     const moduleNames = imports
@@ -93,8 +93,9 @@ describe('OrdersModule', () => {
 
     // AuthModule is not mocked, so its name remains
     expect(moduleNames).toContain('AuthModule');
-    // Verify we have 3 module imports total
-    expect(moduleNames).toHaveLength(3);
+    expect(moduleNames).toContain('AuditModule');
+    // Verify we have 4 module imports total
+    expect(moduleNames).toHaveLength(4);
   });
 
   it('should export OrdersService', () => {

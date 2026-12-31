@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository, FindOneOptions } from 'typeorm';
 import { OrdersService } from './orders.service';
+import { AuditService } from '../audit/audit.service';
 import { Order } from './entities/order.entity';
 import { Booking, BookingStatus } from '../bookings/entities/booking.entity';
 import { EmployeesService } from '../employees/employees.service';
@@ -89,6 +90,14 @@ describe('OrdersService', () => {
     save: jest.fn().mockImplementation((booking: Booking): Promise<Booking> => Promise.resolve(booking)),
   };
 
+  const manager = {
+    getRepository: (entity: unknown) => (entity === Booking ? mockBookingRepository : mockOrderRepository),
+  };
+  Object.assign(mockOrderRepository, {
+    manager: { transaction: (work: (value: typeof manager) => unknown) => work(manager) },
+  });
+  const mockAudit = { record: jest.fn() };
+
   const mockEmployeesService = {
     findByUserId: jest.fn().mockImplementation((): Promise<Employee> => Promise.resolve(mockEmployee)),
   };
@@ -109,6 +118,7 @@ describe('OrdersService', () => {
           provide: EmployeesService,
           useValue: mockEmployeesService,
         },
+        { provide: AuditService, useValue: mockAudit },
       ],
     }).compile();
 
@@ -126,6 +136,17 @@ describe('OrdersService', () => {
   });
 
   describe('createFromBooking', () => {
+    it('records who completed the booking, in the same transaction', async () => {
+      mockBookingRepository.findOne.mockResolvedValueOnce({ ...mockBooking });
+
+      await service.createFromBooking('booking-1', 'admin-1');
+
+      expect(mockAudit.record).toHaveBeenCalledWith(
+        { action: 'order.create', actorId: 'admin-1', target: { type: 'order', id: 'order-1' } },
+        manager,
+      );
+    });
+
     it.each([
       BookingStatus.AWAITING_PAYMENT,
       BookingStatus.CANCELLED,
@@ -135,7 +156,7 @@ describe('OrdersService', () => {
       mockBookingRepository.findOne.mockResolvedValueOnce({ ...mockBooking, status });
       mockBookingRepository.save.mockClear();
 
-      await expect(service.createFromBooking('booking-1')).rejects.toThrow(BadRequestException);
+      await expect(service.createFromBooking('booking-1', 'admin-1')).rejects.toThrow(BadRequestException);
       expect(mockBookingRepository.save).not.toHaveBeenCalled();
     });
 
@@ -145,11 +166,11 @@ describe('OrdersService', () => {
         status: BookingStatus.PENDING,
       });
 
-      await expect(service.createFromBooking('booking-1')).resolves.toBeDefined();
+      await expect(service.createFromBooking('booking-1', 'admin-1')).resolves.toBeDefined();
     });
 
     it('should create an order from a confirmed booking', async () => {
-      const result = await service.createFromBooking('booking-1');
+      const result = await service.createFromBooking('booking-1', 'admin-1');
 
       expect(result).toMatchObject({
         id: expect.any(String) as string,
@@ -176,7 +197,7 @@ describe('OrdersService', () => {
     it('should throw NotFoundException if booking does not exist', async () => {
       jest.spyOn(bookingRepository, 'findOne').mockResolvedValueOnce(null);
 
-      await expect(service.createFromBooking('non-existent')).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.createFromBooking('non-existent', 'admin-1')).rejects.toBeInstanceOf(NotFoundException);
       expect(bookingRepository.findOne).toHaveBeenCalled();
     });
   });

@@ -3,6 +3,7 @@ import { ShopsController } from "./shops.controller";
 import { ShopsService } from "./shops.service";
 import { ShopCode } from "./entities/shop-code.entity";
 import { RequestWithShop } from "./guards/shop-code.guard";
+import { User } from "../users/entities/user.entity";
 import { ShopSettingsDto, ShopStatusDto, UpdateShopSettingsDto } from "./dto/shop-settings.dto";
 
 describe("ShopsController", () => {
@@ -30,7 +31,7 @@ describe("ShopsController", () => {
   it("reads and saves the settings", async () => {
     const dto = { shopName: "Ny" } as UpdateShopSettingsDto;
     await expect(controller.settings()).resolves.toBe(settings);
-    await expect(controller.updateSettings(dto)).resolves.toBe(settings);
-    expect(shopsService.updateSettings).toHaveBeenCalledWith(dto);
+    await expect(controller.updateSettings(dto, { id: "admin-1" } as User)).resolves.toBe(settings);
+    expect(shopsService.updateSettings).toHaveBeenCalledWith(dto, "admin-1");
   });
 });

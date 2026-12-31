@@ -1,5 +1,6 @@
 import { ConfigService } from "@nestjs/config";
 import { Repository } from "typeorm";
+import { AuditService } from "../../audit/audit.service";
 import { User, nextTokenVersion } from "../../users/entities/user.entity";
 import { MfaService } from "./mfa.service";
 import { codeForStep, stepAt } from "./totp";
@@ -41,9 +42,12 @@ describe("MfaService", () => {
         work({ getRepository: (entity: unknown) => (entity === User ? { update: updateUser } : repository) }),
     },
   };
+  const record = jest.fn();
+  const audit = { record } as unknown as AuditService;
   const service = new MfaService(
     repository as unknown as Repository<UserMfa>,
     configWith(Buffer.alloc(32, 7).toString("base64")),
+    audit,
   );
   const user = { id: "user-1", email: "kari@salong.no" };
 
@@ -61,7 +65,7 @@ describe("MfaService", () => {
   });
 
   it("does not start without a key", () => {
-    expect(() => new MfaService(repository as unknown as Repository<UserMfa>, configWith())).toThrow(
+    expect(() => new MfaService(repository as unknown as Repository<UserMfa>, configWith(), audit)).toThrow(
       "MFA_ENCRYPTION_KEY is not configured",
     );
   });
@@ -83,10 +87,16 @@ describe("MfaService", () => {
       expect(recoveryCodes).toHaveLength(10);
       expect(new Set(recoveryCodes).size).toBe(10);
       for (const code of recoveryCodes) {
-        expect(code).toMatch(/^([A-Z2-7]{4}-){3}[A-Z2-7]{4}$/);
+        const groups = code.split("-");
+        expect(groups).toHaveLength(4);
+        for (const group of groups) expect(group).toMatch(/^[A-Z2-7]{4}$/);
         expect(JSON.stringify(row)).not.toContain(code.replaceAll("-", ""));
       }
       expect(updateUser).toHaveBeenCalledWith(user.id, { tokenVersion: nextTokenVersion });
+      expect(record).toHaveBeenCalledWith(
+        { action: "mfa.enable", actorId: user.id, target: { type: "user", id: user.id } },
+        expect.anything(),
+      );
     });
 
     it("stays off after a wrong code", async () => {
@@ -154,6 +164,10 @@ describe("MfaService", () => {
     await service.disable(user.id);
 
     expect(repository.delete).toHaveBeenCalledWith({ userId: user.id });
+    expect(record).toHaveBeenLastCalledWith(
+      { action: "mfa.disable", actorId: user.id, target: { type: "user", id: user.id } },
+      expect.anything(),
+    );
     await expect(service.isEnabled(user.id)).resolves.toBe(false);
   });
 });

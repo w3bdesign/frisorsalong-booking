@@ -16,6 +16,8 @@ import {
   UpcomingCountResponseDto,
   UpcomingCustomerDto,
 } from "./dto/upcoming-count-response.dto";
+import { AuditAction } from "../audit/audit-event.entity";
+import { AuditService } from "../audit/audit.service";
 import { EmployeesService } from "../employees/employees.service";
 import { ServicesService } from "../services/services.service";
 import { ShopCode } from "../shops/entities/shop-code.entity";
@@ -40,6 +42,7 @@ export class BookingsService {
     private readonly employeesService: EmployeesService,
     private readonly servicesService: ServicesService,
     private readonly shopsService: ShopsService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -191,8 +194,10 @@ export class BookingsService {
   async update(
     id: string,
     updateBookingDto: UpdateBookingDto,
+    actorId: string,
   ): Promise<Booking> {
     const booking = await this.findOne(id);
+    const wasCancelled = booking.status === BookingStatus.CANCELLED;
 
     // Apply only the editable fields; startTime is handled below.
     const { status, notes, cancellationReason } = updateBookingDto;
@@ -200,9 +205,13 @@ export class BookingsService {
     if (notes !== undefined) booking.notes = notes;
     if (cancellationReason !== undefined) booking.cancellationReason = cancellationReason;
 
+    const actions: AuditAction[] = ["booking.update"];
+    if (booking.status === BookingStatus.CANCELLED && !wasCancelled) actions.push("booking.cancel");
+
     if (!updateBookingDto.startTime) {
-      const saved: Booking = await this.bookingRepository.save(booking);
-      return saved;
+      return this.bookingRepository.manager.transaction((manager) =>
+        this.saveWithAudit(booking, actions, actorId, manager),
+      );
     }
 
     // Moving the booking: recalculate the end time and re-check availability
@@ -228,19 +237,33 @@ export class BookingsService {
 
       booking.startTime = startDate;
       booking.endTime = endDate;
-      const saved: Booking = await manager.getRepository(Booking).save(booking);
-      return saved;
+      return this.saveWithAudit(booking, actions, actorId, manager);
     });
   }
 
-  async cancel(id: string, reason: string): Promise<Booking> {
+  private async saveWithAudit(
+    booking: Booking,
+    actions: AuditAction[],
+    actorId: string,
+    manager: EntityManager,
+  ): Promise<Booking> {
+    const saved: Booking = await manager.getRepository(Booking).save(booking);
+    for (const action of actions) {
+      await this.audit.record({ action, actorId, target: { type: "booking", id: booking.id } }, manager);
+    }
+    return saved;
+  }
+
+  async cancel(id: string, reason: string, actorId: string): Promise<Booking> {
     const booking = await this.findOne(id);
 
     booking.status = BookingStatus.CANCELLED;
     booking.cancelledAt = new Date();
     booking.cancellationReason = reason;
 
-    return this.bookingRepository.save(booking);
+    return this.bookingRepository.manager.transaction((manager) =>
+      this.saveWithAudit(booking, ["booking.cancel"], actorId, manager),
+    );
   }
 
   async findByCustomer(customerId: string): Promise<Booking[]> {

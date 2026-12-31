@@ -1,3 +1,4 @@
+import { AuditEvent } from "../../audit/audit-event.entity";
 import { UserMfa } from "../../auth/mfa/user-mfa.entity";
 import { nextTokenVersion } from "../../users/entities/user.entity";
 import { createDataSource } from "../seeds/run-seeds";
@@ -8,7 +9,9 @@ jest.mock("../seeds/run-seeds", () => ({ createDataSource: jest.fn() }));
 describe("runResetMfaCli", () => {
   const users = { findOne: jest.fn(), update: jest.fn() };
   const credentials = { delete: jest.fn() };
-  const manager = { getRepository: (entity: unknown) => (entity === UserMfa ? credentials : users) };
+  const events = { insert: jest.fn() };
+  const repositories = new Map<unknown, unknown>([[UserMfa, credentials], [AuditEvent, events]]);
+  const manager = { getRepository: (entity: unknown) => repositories.get(entity) ?? users };
   const dataSource = {
     initialize: jest.fn(),
     destroy: jest.fn(),
@@ -38,6 +41,9 @@ describe("runResetMfaCli", () => {
     expect(users.findOne).toHaveBeenCalledWith({ where: { email: "kari@salong.no" } });
     expect(credentials.delete).toHaveBeenCalledWith({ userId: "user-1" });
     expect(users.update).toHaveBeenCalledWith("user-1", { tokenVersion: nextTokenVersion });
+    expect(events.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "mfa.reset", actorId: null, targetId: "user-1" }),
+    );
     expect(log).toHaveBeenCalledWith("MFA reset for user user-1");
     expect(dataSource.destroy).toHaveBeenCalled();
     expect(exit).toHaveBeenCalledWith(0);

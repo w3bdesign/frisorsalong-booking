@@ -3,6 +3,7 @@ import { JwtService } from "@nestjs/jwt";
 import { AuthService } from "./auth.service";
 import { AuthResponse } from "./interfaces/auth.interface";
 import { MfaService } from "./mfa/mfa.service";
+import { AuditService } from "../audit/audit.service";
 import { UsersService } from "../users/users.service";
 import { UserRole } from "../users/entities/user.entity";
 import { BadRequestException, InternalServerErrorException, UnauthorizedException } from "@nestjs/common";
@@ -49,6 +50,8 @@ describe("AuthService", () => {
     disable: jest.fn(),
   };
 
+  const mockAudit = { record: jest.fn() };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -62,6 +65,7 @@ describe("AuthService", () => {
           useValue: mockJwtService,
         },
         { provide: MfaService, useValue: mockMfaService },
+        { provide: AuditService, useValue: mockAudit },
       ],
     }).compile();
 
@@ -141,8 +145,14 @@ describe("AuthService", () => {
     it("should successfully login a user", async () => {
       mockUsersService.findByEmail.mockResolvedValueOnce(mockUser);
 
-      const result = await service.login(loginDto);
+      const result = await service.login(loginDto, "192.0.2.1");
 
+      expect(mockAudit.record).toHaveBeenCalledWith({
+        action: "login",
+        outcome: "success",
+        target: { type: "user", id: "1" },
+        ip: "192.0.2.1",
+      });
       expect(result).toHaveProperty("token");
       expect(result).toHaveProperty("user");
       expect(JSON.stringify(result)).not.toContain("hashedPassword");
@@ -151,9 +161,11 @@ describe("AuthService", () => {
     it("should throw UnauthorizedException if user not found", async () => {
       mockUsersService.findByEmail.mockResolvedValueOnce(null);
 
-      await expect(service.login(loginDto)).rejects.toThrow(
+      await expect(service.login(loginDto, "192.0.2.1")).rejects.toThrow(
         "Ugyldige innloggingsdetaljer"
       );
+      // Never the address that was tried.
+      expect(mockAudit.record.mock.calls).toEqual([[{ action: "login", outcome: "failure", ip: "192.0.2.1" }]]);
     });
 
     it("never returns the password hash or the token version", async () => {
@@ -180,6 +192,9 @@ describe("AuthService", () => {
         { sub: "1", ver: 2, purpose: "mfa" },
         { expiresIn: "5m" },
       );
+      expect(mockAudit.record.mock.calls).toEqual([
+        [expect.objectContaining({ action: "login.challenge", outcome: "success" })],
+      ]);
     });
 
     it("refuses a deactivated employee with the same message as a wrong password", async () => {
@@ -188,6 +203,7 @@ describe("AuthService", () => {
 
       await expect(service.login(loginDto)).rejects.toThrow("Ugyldige innloggingsdetaljer");
       expect(mockUsersService.isDeactivatedEmployee).toHaveBeenCalledWith("1");
+      expect(mockAudit.record).toHaveBeenCalledWith(expect.objectContaining({ action: "login", outcome: "failure" }));
       expect(mockJwtService.sign).not.toHaveBeenCalled();
     });
 
@@ -198,6 +214,9 @@ describe("AuthService", () => {
       await expect(service.login(loginDto)).rejects.toThrow(
         "Ugyldige innloggingsdetaljer"
       );
+      expect(mockAudit.record.mock.calls).toEqual([
+        [{ action: "login", outcome: "failure", target: { type: "user", id: "1" }, ip: undefined }],
+      ]);
     });
 
     it("hides unexpected error details behind a Norwegian message", async () => {
@@ -247,6 +266,12 @@ describe("AuthService", () => {
       await expect(service.changePassword("1", dto)).rejects.toThrow(
         new BadRequestException("Det nåværende passordet er feil"),
       );
+      expect(mockAudit.record).toHaveBeenCalledWith({
+        action: "password.change",
+        outcome: "failure",
+        actorId: "1",
+        target: { type: "user", id: "1" },
+      });
       expect(mockUsersService.setPassword).not.toHaveBeenCalled();
     });
 
@@ -271,9 +296,15 @@ describe("AuthService", () => {
     });
 
     it("signs the user in when the code is right", async () => {
-      await expect(service.verifyMfa(dto)).resolves.toMatchObject({
+      await expect(service.verifyMfa(dto, "192.0.2.1")).resolves.toMatchObject({
         token: "jwt_token",
         user: { id: "1", mfaEnabled: true },
+      });
+      expect(mockAudit.record).toHaveBeenCalledWith({
+        action: "login.code",
+        outcome: "success",
+        target: { type: "user", id: "1" },
+        ip: "192.0.2.1",
       });
       expect(mockJwtService.verify).toHaveBeenCalledWith("challenge");
       expect(mockMfaService.check).toHaveBeenCalledWith("1", "123456");
@@ -309,6 +340,7 @@ describe("AuthService", () => {
     ])("answers an %s code with %i", async (result, status, message) => {
       mockMfaService.check.mockResolvedValue(result);
       await expect(service.verifyMfa(dto)).rejects.toMatchObject({ status, message });
+      expect(mockAudit.record).toHaveBeenCalledWith(expect.objectContaining({ action: "login.code", outcome: "failure" }));
       expect(mockJwtService.sign).not.toHaveBeenCalled();
     });
   });
@@ -351,6 +383,10 @@ describe("AuthService", () => {
       await expect(service.disableMfa("1", "feil")).rejects.toThrow("Det nåværende passordet er feil");
       expect(mockMfaService.begin).not.toHaveBeenCalled();
       expect(mockMfaService.disable).not.toHaveBeenCalled();
+      expect(mockAudit.record.mock.calls).toEqual([
+        [expect.objectContaining({ action: "mfa.enable", outcome: "failure" })],
+        [expect.objectContaining({ action: "mfa.disable", outcome: "failure" })],
+      ]);
     });
   });
 });

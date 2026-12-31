@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
+import { AuditService } from "../audit/audit.service";
 import { Employee } from "../employees/entities/employee.entity";
 import { User, nextTokenVersion } from "./entities/user.entity";
 
@@ -11,6 +12,7 @@ export class UsersService {
     private readonly usersRepository: Repository<User>,
     @InjectRepository(Employee)
     private readonly employeesRepository: Repository<Employee>,
+    private readonly audit: AuditService,
   ) {}
 
   async findOne(id: string): Promise<User> {
@@ -39,10 +41,13 @@ export class UsersService {
 
   /** Stores a password the user chose and ends all sessions signed in with the old password. */
   async setPassword(id: string, passwordHash: string): Promise<User> {
-    await this.usersRepository.update(id, {
-      password: passwordHash,
-      tokenVersion: nextTokenVersion,
-      mustChangePassword: false,
+    await this.usersRepository.manager.transaction(async (manager) => {
+      await manager.getRepository(User).update(id, {
+        password: passwordHash,
+        tokenVersion: nextTokenVersion,
+        mustChangePassword: false,
+      });
+      await this.audit.record({ action: "password.change", actorId: id, target: { type: "user", id } }, manager);
     });
     return this.findOne(id);
   }
