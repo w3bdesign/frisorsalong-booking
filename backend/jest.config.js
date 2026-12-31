@@ -19,9 +19,10 @@ module.exports = {
     '!**/index.ts',
     '!auth/interfaces/auth.interface.ts',
     '!database/seeds/seeder.interface.ts',
-    // One-line process entry points; their logic is in bootstrap.ts / run-seeds.ts
+    // One-line process entry points; their logic is in bootstrap.ts / run-seeds.ts / run-reset-mfa.ts
     '!main.ts',
     '!database/seeds/seed.ts',
+    '!database/scripts/reset-mfa.ts',
   ],
   coverageDirectory: '../coverage',
   coverageReporters: ['text', 'lcov', 'clover'],

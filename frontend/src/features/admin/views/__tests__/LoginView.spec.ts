@@ -107,4 +107,68 @@ describe('LoginView', () => {
     expect(wrapper.find('#password').attributes('aria-describedby')).toBe('password-error')
     expect(wrapper.find('form').attributes('aria-labelledby')).toBe('login-title')
   })
+
+  describe('code step', () => {
+    const atCodeStep = async () => {
+      const pinia = createTestingPinia({ createSpy: vi.fn })
+      const authStore = useAuthStore(pinia)
+      const wrapper = mount(LoginView, { global: { plugins: [pinia] }, attachTo: document.body })
+      await wrapper.find('#password').setValue('hemmelig')
+      authStore.challengeToken = 'challenge'
+      await flushPromises()
+      return { wrapper, authStore }
+    }
+
+    it('replaces the password form and moves the focus to the code', async () => {
+      const { wrapper } = await atCodeStep()
+
+      expect(wrapper.find('#password').exists()).toBe(false)
+      expect(document.activeElement?.id).toBe('mfa-code')
+      expect(wrapper.text()).toContain('Skriv inn koden fra autentiseringsappen din')
+      expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined()
+      wrapper.unmount()
+    })
+
+    it('signs in with a right code', async () => {
+      const { wrapper, authStore } = await atCodeStep()
+      vi.mocked(authStore.verifyMfa).mockResolvedValue(true)
+
+      await wrapper.find('#mfa-code').setValue('123456')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(authStore.verifyMfa).toHaveBeenCalledWith('123456')
+      expect(push).toHaveBeenCalledWith({ name: 'admin-dashboard' })
+      wrapper.unmount()
+    })
+
+    it('stays and shows the error after a wrong code', async () => {
+      const { wrapper, authStore } = await atCodeStep()
+      vi.mocked(authStore.verifyMfa).mockResolvedValue(false)
+      authStore.error = 'Koden er feil eller allerede brukt'
+
+      await wrapper.find('#mfa-code').setValue('000000')
+      await wrapper.find('form').trigger('submit')
+      await flushPromises()
+
+      expect(push).not.toHaveBeenCalled()
+      expect(wrapper.find('[role="alert"]').text()).toBe('Koden er feil eller allerede brukt')
+      wrapper.unmount()
+    })
+
+    it('shows that it is checking, and can be cancelled', async () => {
+      const { wrapper, authStore } = await atCodeStep()
+      authStore.isLoading = true
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('button[type="submit"]').text()).toBe('Sjekker...')
+
+      await wrapper.find('button[type="button"]').trigger('click')
+      expect(authStore.cancelMfa).toHaveBeenCalled()
+
+      authStore.challengeToken = null
+      await flushPromises()
+      expect((wrapper.find('#password').element as HTMLInputElement).value).toBe('')
+      wrapper.unmount()
+    })
+  })
 })

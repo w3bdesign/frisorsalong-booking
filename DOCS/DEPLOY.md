@@ -29,7 +29,8 @@ Fill in `.env`. Generate every secret, never reuse one:
 | `DOMAIN` | the domain from step 1, without `https://` |
 | `POSTGRES_PASSWORD`, `FAKE_PAYMENT_WEBHOOK_SECRET` | `openssl rand -base64 32` |
 | `JWT_SECRET` | `openssl rand -base64 48` (at least 32 characters; the API refuses to start otherwise) |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the salon owner's login |
+| `MFA_ENCRYPTION_KEY` | `openssl rand -base64 32`; keep a copy with your other secrets, or everyone must set up two-step login again after a restore |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the salon owner's login (at least 15 characters) |
 | `EMPLOYEE_*` | the first employee (more can be added in the admin panel) |
 | `PAYMENT_MODE` | `in_salon` (customers pay at the counter) |
 
@@ -53,7 +54,8 @@ Migrations run automatically when the API starts. The seed creates the admin,
 the shop code, the services and the first employee; it is safe to run again.
 In production it adds no sample bookings or orders.
 
-Then open `https://<DOMAIN>/admin`, log in, and:
+Then open `https://<DOMAIN>/admin`, log in, scan the QR code with an authenticator app
+(admins must use two-step login), save the recovery codes, and:
 
 - set the opening hours and closed days under **Innstillinger**,
 - add the employees under **Ansatte** (each gets a temporary password),
@@ -109,6 +111,37 @@ docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml exec db \
 ```
 
 Set `\"isActive\" = false` instead of deleting a service that has bookings.
+
+## Lost phone
+
+A recovery code works in place of the app code. Without one, check that the
+person is who they say they are, then turn their two-step login off:
+
+```bash
+docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml run --rm backend pnpm admin:reset-mfa owner@example.no
+```
+
+They are logged out everywhere, and an admin must scan a new QR code at the next login.
+
+## Audit log
+
+The table `audit_events` records sign-ins (also failed ones), password and
+two-step login changes, and staff changes to employees, bookings, orders and
+the salon settings. It holds ids, never names, emails or the changed values.
+Admins read it, newest first, at `GET /api/audit-events?page=1&pageSize=50`;
+there is no page for it in the admin panel yet. On the server:
+
+```bash
+docker compose -f docker-compose.yml -f deploy/docker-compose.prod.yml exec db sh -c \
+  'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT * FROM audit_events ORDER BY occurred_at DESC LIMIT 50"'
+```
+
+Events are kept for 365 days and deleted every night at 03:45. A database
+trigger refuses to change them, or delete them sooner. That stops the app, not
+someone who owns the database, so the nightly backups are the second copy.
+
+Privacy: sign-in events include the IP address, which is personal data. Tell
+staff that it is stored for a year.
 
 ## Logs
 

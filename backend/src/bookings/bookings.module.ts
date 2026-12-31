@@ -7,6 +7,7 @@ import { EmployeesModule } from '../employees/employees.module';
 import { ServicesModule } from '../services/services.module';
 import { OrdersModule } from '../orders/orders.module';
 import { ShopsModule } from '../shops/shops.module';
+import { AuditModule } from '../audit/audit.module';
 import { AuthModule } from '../auth/auth.module';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -20,6 +21,7 @@ import { SharedModule } from '../shared/shared.module';
     ServicesModule,
     OrdersModule,
     ShopsModule,
+    AuditModule,
     AuthModule,
   ],
   controllers: [BookingsController, QueueController],

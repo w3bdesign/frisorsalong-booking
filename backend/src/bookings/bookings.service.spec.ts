@@ -3,6 +3,7 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { getRepositoryToken } from "@nestjs/typeorm";
 import { BookingsService } from "./bookings.service";
 import { Booking, BookingStatus } from "./entities/booking.entity";
+import { AuditService } from "../audit/audit.service";
 import { UsersService } from "../users/users.service";
 import { EmployeesService } from "../employees/employees.service";
 import { ServicesService } from "../services/services.service";
@@ -118,10 +119,15 @@ const mockShopsService = {
   assertAcceptsWalkIns: jest.fn(),
 };
 
+const mockAudit = { record: jest.fn() };
+const recordedActions = (): string[] =>
+  (mockAudit.record.mock.calls as [{ action: string }][]).map(([{ action }]) => action);
+
 async function createTestModule(): Promise<TestingModule> {
   const module = await Test.createTestingModule({
     providers: [
       BookingsService,
+      { provide: AuditService, useValue: mockAudit },
       {
         provide: getRepositoryToken(Booking),
         useValue: mockBookingRepository,
@@ -483,7 +489,7 @@ describe("BookingsService", () => {
       };
       mockBookingRepository.save.mockResolvedValue(updatedBooking);
 
-      const result = await service.update("booking1", updateDto);
+      const result = await service.update("booking1", updateDto, "staff-1");
 
       expect(result).toBeDefined();
       expect(mockBookingRepository.save).toHaveBeenCalled();
@@ -506,7 +512,7 @@ describe("BookingsService", () => {
         (booking: MockBooking): Promise<MockBooking> => Promise.resolve(booking)
       );
 
-      const result = await service.update("booking1", { notes: "Kommer 5 min sent" });
+      const result = await service.update("booking1", { notes: "Kommer 5 min sent" }, "staff-1");
 
       expect(result).toEqual(
         expect.objectContaining({ id: "booking1", notes: "Kommer 5 min sent" })
@@ -530,7 +536,7 @@ describe("BookingsService", () => {
         cancellationReason: "n/a",
         id: "spoofed",
         customerName: "Someone else",
-      })) as unknown as MockBooking & { customerName?: string; cancellationReason?: string };
+      }, "staff-1")) as unknown as MockBooking & { customerName?: string; cancellationReason?: string };
 
       expect(result.startTime).toEqual(new Date(startTime));
       expect(result.startTime).toBeInstanceOf(Date);
@@ -545,10 +551,26 @@ describe("BookingsService", () => {
       mockServicesService.findOne.mockResolvedValue({ duration: 30 });
       mockEmployeesService.isAvailable.mockResolvedValue(false);
 
-      await expect(service.update("booking1", updateDto)).rejects.toBeInstanceOf(
+      await expect(service.update("booking1", updateDto, "staff-1")).rejects.toBeInstanceOf(
         BadRequestException
       );
     });
+  });
+
+  it.each([
+    [BookingStatus.CONFIRMED, ["booking.update", "booking.cancel"]],
+    [BookingStatus.CANCELLED, ["booking.update"]],
+  ])("records a cancellation made through an edit of a %s booking once", async (status, actions) => {
+    mockBookingRepository.findOne.mockResolvedValue({ id: "booking1", status });
+    mockBookingRepository.save.mockImplementation((booking: MockBooking) => Promise.resolve(booking));
+
+    await service.update("booking1", { status: BookingStatus.CANCELLED }, "staff-1");
+
+    expect(recordedActions()).toEqual(actions);
+    expect(mockAudit.record).toHaveBeenLastCalledWith(
+      expect.objectContaining({ actorId: "staff-1", target: { type: "booking", id: "booking1" } }),
+      mockManager,
+    );
   });
 
   describe("cancel", () => {
@@ -567,7 +589,9 @@ describe("BookingsService", () => {
         (booking: MockBooking): Promise<MockBooking> => Promise.resolve(booking)
       );
 
-      const result = await service.cancel("booking1", reason);
+      const result = await service.cancel("booking1", reason, "staff-1");
+
+      expect(recordedActions()).toEqual(["booking.cancel"]);
 
       expect(result.status).toBe(BookingStatus.CANCELLED);
       expect(result.cancellationReason).toBe(reason);

@@ -21,7 +21,8 @@ import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { ShopCodeGuard, RequestWithShop } from "../shops/guards/shop-code.guard";
 import { Roles } from "../auth/decorators/roles.decorator";
-import { UserRole } from "../users/entities/user.entity";
+import { GetUser } from "../auth/decorators/get-user.decorator";
+import { User, UserRole } from "../users/entities/user.entity";
 import { Order } from "../orders/entities/order.entity";
 
 @Controller("bookings")
@@ -108,9 +109,10 @@ export class BookingsController {
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async update(
     @Param("id", parseUuid()) id: string,
-    @Body() updateBookingDto: UpdateBookingDto
+    @Body() updateBookingDto: UpdateBookingDto,
+    @GetUser() user: User
   ): Promise<BookingResponseDto> {
-    const booking = await this.bookingsService.update(id, updateBookingDto);
+    const booking = await this.bookingsService.update(id, updateBookingDto, user.id);
     return BookingResponseDto.fromEntity(booking);
   }
 
@@ -118,10 +120,11 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async cancel(
-    @Param("id", parseUuid()) id: string
+    @Param("id", parseUuid()) id: string,
+    @GetUser() user: User
   ): Promise<BookingResponseDto> {
     const reason = "Cancelled by administrator";
-    const booking = await this.bookingsService.cancel(id, reason);
+    const booking = await this.bookingsService.cancel(id, reason, user.id);
     return BookingResponseDto.fromEntity(booking);
   }
 
@@ -129,8 +132,9 @@ export class BookingsController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.EMPLOYEE, UserRole.ADMIN)
   async complete(
-    @Param("id", parseUuid()) id: string
+    @Param("id", parseUuid()) id: string,
+    @GetUser() user: User
   ): Promise<Order> {
-    return this.ordersService.createFromBooking(id);
+    return this.ordersService.createFromBooking(id, user.id);
   }
 }

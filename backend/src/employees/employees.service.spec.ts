@@ -1,10 +1,11 @@
+import { AuditService } from '../audit/audit.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository, Not, LessThan, MoreThan, EntityManager } from 'typeorm';
 import { EmployeesService } from './employees.service';
 import { Employee } from './entities/employee.entity';
 import { Booking } from '../bookings/entities/booking.entity';
-import { User, UserRole } from '../users/entities/user.entity';
+import { User, UserRole, nextTokenVersion } from '../users/entities/user.entity';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 
@@ -76,12 +77,21 @@ interface TestContext {
   mockEmployeeRepo: ReturnType<typeof createMockEmployeeRepository>;
   mockBookingRepo: ReturnType<typeof createMockBookingRepository>;
   mockUserRepo: ReturnType<typeof createMockUserRepository>;
+  record: jest.Mock;
 }
 
 async function setupTestModule(): Promise<TestContext> {
   const mockEmployeeRepo = createMockEmployeeRepository();
   const mockBookingRepo = createMockBookingRepository();
   const mockUserRepo = createMockUserRepository();
+  const record = jest.fn();
+  // Writes go through a transaction, which hands out these same mocks.
+  const transaction = {
+    getRepository: (entity: unknown) => (entity === User ? mockUserRepo : mockEmployeeRepo),
+  };
+  const manager = { transaction: (work: (value: typeof transaction) => unknown) => work(transaction) };
+  Object.assign(mockEmployeeRepo, { manager });
+  Object.assign(mockUserRepo, { manager });
 
   const module: TestingModule = await Test.createTestingModule({
     providers: [
@@ -98,6 +108,7 @@ async function setupTestModule(): Promise<TestContext> {
         provide: getRepositoryToken(User),
         useValue: mockUserRepo,
       },
+      { provide: AuditService, useValue: { record } },
     ],
   }).compile();
 
@@ -109,6 +120,7 @@ async function setupTestModule(): Promise<TestContext> {
     mockEmployeeRepo,
     mockBookingRepo,
     mockUserRepo,
+    record,
   };
 }
 
@@ -120,6 +132,13 @@ describe('EmployeesService', () => {
   beforeEach(async () => {
     ctx = await setupTestModule();
     jest.clearAllMocks();
+  });
+
+  const recorded = (): unknown[] => (ctx.record.mock.calls as [unknown][]).map(([entry]) => entry);
+  const byAdmin = (action: string, type = 'employee', id = 'employee-1') => ({
+    action,
+    actorId: 'admin-1',
+    target: { type, id },
   });
 
   it('should be defined', () => {
@@ -150,10 +169,12 @@ describe('EmployeesService', () => {
       ctx.mockEmployeeRepo.create.mockReturnValue(mockCreatedEmployee);
       ctx.mockEmployeeRepo.save.mockResolvedValue({ ...mockCreatedEmployee, id: 'employee-1' });
 
-      const result = await ctx.service.create(createEmployeeDto);
+      const result = await ctx.service.create(createEmployeeDto, 'admin-1');
+
+      expect(recorded()).toEqual([byAdmin('employee.create')]);
 
       expect(result.employee).toBeDefined();
-      expect(result.temporaryPassword).toHaveLength(8);
+      expect(result.temporaryPassword).toHaveLength(16);
       expect(bcrypt.hash).toHaveBeenCalledWith(expect.any(String), 10);
       expect(ctx.userRepository.findOne).toHaveBeenCalledWith({
         where: { email: createEmployeeDto.email },
@@ -181,7 +202,7 @@ describe('EmployeesService', () => {
     it('should throw ConflictException if email exists', async () => {
       ctx.mockUserRepo.findOne.mockResolvedValue(createMockUser());
 
-      await expect(ctx.service.create(createEmployeeDto)).rejects.toBeInstanceOf(
+      await expect(ctx.service.create(createEmployeeDto, 'admin-1')).rejects.toBeInstanceOf(
         ConflictException,
       );
       expect(ctx.userRepository.save).not.toHaveBeenCalled();
@@ -218,15 +239,20 @@ describe('EmployeesService', () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(mockEmployee);
       ctx.mockUserRepo.update.mockResolvedValue({ affected: 1 });
 
-      const result = await ctx.service.resetPassword('employee-1');
+      const result = await ctx.service.resetPassword('employee-1', 'admin-1');
+
+      expect(recorded()).toEqual([byAdmin('password.reset', 'user', 'user-1')]);
 
       expect(result).toBeDefined();
-      expect(result.temporaryPassword).toHaveLength(8);
+      expect(result.temporaryPassword).toHaveLength(16);
       expect(bcrypt.hash).toHaveBeenCalledWith(expect.any(String), 10);
       expect(ctx.userRepository.update).toHaveBeenCalledWith(
         mockEmployee.user.id,
         expect.objectContaining({
           password: 'hashed_password',
+          // Ends the sessions signed in with the old password.
+          tokenVersion: nextTokenVersion,
+          mustChangePassword: true,
         }),
       );
     });
@@ -234,7 +260,7 @@ describe('EmployeesService', () => {
     it('should throw NotFoundException if employee not found', async () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(null);
 
-      await expect(ctx.service.resetPassword('non-existent')).rejects.toBeInstanceOf(
+      await expect(ctx.service.resetPassword('non-existent', 'admin-1')).rejects.toBeInstanceOf(
         NotFoundException,
       );
     });
@@ -440,7 +466,9 @@ describe('EmployeesService', () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(mockEmployee);
       ctx.mockEmployeeRepo.save.mockResolvedValue(updatedEmployee);
 
-      const result = await ctx.service.update('employee-1', updateEmployeeDto);
+      const result = await ctx.service.update('employee-1', updateEmployeeDto, 'admin-1');
+
+      expect(recorded()).toEqual([byAdmin('employee.update')]);
 
       expect(result).toEqual(updatedEmployee);
       expect(ctx.employeeRepository.save).toHaveBeenCalled();
@@ -450,9 +478,20 @@ describe('EmployeesService', () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(null);
 
       await expect(
-        ctx.service.update('non-existent', updateEmployeeDto),
+        ctx.service.update('non-existent', updateEmployeeDto, 'admin-1'),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
+  });
+
+  it.each([
+    [false, 'employee.deactivate'],
+    [true, 'employee.restore'],
+  ])('records an access change made through an edit (active: %s)', async (isActive, action) => {
+    ctx.mockEmployeeRepo.findOne.mockResolvedValue(createMockEmployee({ isActive: !isActive }));
+
+    await ctx.service.update('employee-1', { isActive }, 'admin-1');
+
+    expect(recorded()).toEqual([byAdmin('employee.update'), byAdmin(action)]);
   });
 
   describe('remove', () => {
@@ -461,7 +500,9 @@ describe('EmployeesService', () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(mockEmployee);
       ctx.mockEmployeeRepo.save.mockResolvedValue({ ...mockEmployee, isActive: false });
 
-      await ctx.service.remove('employee-1');
+      await ctx.service.remove('employee-1', 'admin-1');
+
+      expect(recorded()).toEqual([byAdmin('employee.deactivate')]);
 
       expect(ctx.employeeRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ isActive: false }),
@@ -471,7 +512,7 @@ describe('EmployeesService', () => {
     it('should throw NotFoundException if employee not found', async () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(null);
 
-      await expect(ctx.service.remove('non-existent')).rejects.toBeInstanceOf(
+      await expect(ctx.service.remove('non-existent', 'admin-1')).rejects.toBeInstanceOf(
         NotFoundException,
       );
     });
@@ -483,7 +524,9 @@ describe('EmployeesService', () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(inactiveEmployee);
       ctx.mockEmployeeRepo.save.mockResolvedValue({ ...inactiveEmployee, isActive: true });
 
-      await ctx.service.restore('employee-1');
+      await ctx.service.restore('employee-1', 'admin-1');
+
+      expect(recorded()).toEqual([byAdmin('employee.restore')]);
 
       expect(ctx.employeeRepository.save).toHaveBeenCalledWith(
         expect.objectContaining({ isActive: true }),
@@ -493,7 +536,7 @@ describe('EmployeesService', () => {
     it('should throw NotFoundException if employee not found', async () => {
       ctx.mockEmployeeRepo.findOne.mockResolvedValue(null);
 
-      await expect(ctx.service.restore('non-existent')).rejects.toBeInstanceOf(
+      await expect(ctx.service.restore('non-existent', 'admin-1')).rejects.toBeInstanceOf(
         NotFoundException,
       );
     });

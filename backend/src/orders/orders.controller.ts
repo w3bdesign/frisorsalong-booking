@@ -24,8 +24,8 @@ export class OrdersController {
 
   @Post(':bookingId')
   @Roles(UserRole.ADMIN)
-  async create(@Param('bookingId') bookingId: string): Promise<Order> {
-    return this.ordersService.createFromBooking(bookingId);
+  async create(@Param('bookingId') bookingId: string, @GetUser() user: User): Promise<Order> {
+    return this.ordersService.createFromBooking(bookingId, user.id);
   }
 
   @Get()

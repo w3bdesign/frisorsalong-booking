@@ -9,12 +9,14 @@ import { Booking, BookingStatus } from "./entities/booking.entity";
 import { UpcomingCountResponseDto } from "./dto/upcoming-count-response.dto";
 import { CreateWalkInBookingDto } from "./dto/create-walk-in-booking.dto";
 import { ShopCode } from "../shops/entities/shop-code.entity";
+import { User } from "../users/entities/user.entity";
 import { BadRequestException } from "@nestjs/common";
 import { Request } from "express";
 
 describe("BookingsController", () => {
   let controller: BookingsController;
   let ordersService: OrdersService;
+  const staff = { id: "staff-1" } as User;
 
   const mockBooking = {
     id: "booking-1",
@@ -152,21 +154,22 @@ describe("BookingsController", () => {
         notes: "Updated booking",
       };
 
-      const result = await controller.update("booking-1", updateBookingDto);
+      const result = await controller.update("booking-1", updateBookingDto, staff);
 
       expect(result).toBeDefined();
-      expect(mockBookingsService.update).toHaveBeenCalledWith("booking-1", updateBookingDto);
+      expect(mockBookingsService.update).toHaveBeenCalledWith("booking-1", updateBookingDto, "staff-1");
     });
   });
 
   describe("cancel", () => {
     it("should cancel a booking", async () => {
-      const result = await controller.cancel("booking-1");
+      const result = await controller.cancel("booking-1", staff);
 
       expect(result).toBeDefined();
       expect(mockBookingsService.cancel).toHaveBeenCalledWith(
         "booking-1",
         "Cancelled by administrator",
+        "staff-1",
       );
     });
   });
@@ -174,10 +177,10 @@ describe("BookingsController", () => {
   describe("complete", () => {
     it("should complete a booking and create an order", async () => {
       const mockCreateFromBooking = jest.spyOn(ordersService, 'createFromBooking');
-      const result = await controller.complete("booking-1");
+      const result = await controller.complete("booking-1", staff);
 
       expect(result).toBeDefined();
-      expect(mockCreateFromBooking).toHaveBeenCalledWith("booking-1");
+      expect(mockCreateFromBooking).toHaveBeenCalledWith("booking-1", "staff-1");
     });
   });
 

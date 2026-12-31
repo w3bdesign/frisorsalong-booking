@@ -21,6 +21,7 @@ const makeRouter = (): Router =>
       { path: '/admin/employees', name: 'admin-employees', component: Page('employees') },
       { path: '/admin/settings', name: 'admin-settings', component: Page('settings') },
       { path: '/admin/password', name: 'admin-password', component: Page('password') },
+      { path: '/admin/mfa', name: 'admin-mfa', component: Page('mfa') },
     ],
   })
 
@@ -72,19 +73,20 @@ describe('AdminLayout', () => {
     const { wrapper } = await mountLayout({ isAuthenticated: true, role: 'employee' })
 
     expect(wrapper.text()).toContain('Admin Kontrollpanel')
-    expect(desktopLabels(wrapper)).toEqual(['Kontrollpanel', 'Bestillinger', 'Ordre', 'Passord'])
+    expect(desktopLabels(wrapper)).toEqual(['Kontrollpanel', 'Bestillinger', 'Ordre', 'Passord', 'Totrinn'])
     expect(wrapper.find('[data-test="mobile-nav"]').findAll('a').map((a) => a.text())).toEqual([
       'Kontrollpanel',
       'Bestillinger',
       'Ordre',
       'Passord',
+      'Totrinn',
     ])
   })
 
   it('adds the "Ansatte" and "Innstillinger" tabs for admins in both rows', async () => {
     const { wrapper } = await mountLayout({ isAuthenticated: true, role: 'admin' })
 
-    expect(desktopLabels(wrapper)).toEqual(['Kontrollpanel', 'Bestillinger', 'Ordre', 'Ansatte', 'Innstillinger', 'Passord'])
+    expect(desktopLabels(wrapper)).toEqual(['Kontrollpanel', 'Bestillinger', 'Ordre', 'Ansatte', 'Innstillinger', 'Passord', 'Totrinn'])
     const mobile = wrapper.find('[data-test="mobile-nav"]').findAll('a')
     expect(mobile.map((a) => a.text())).toContain('Ansatte')
     expect(mobile.find((a) => a.text() === 'Ansatte')?.attributes('href')).toBe('/admin/employees')

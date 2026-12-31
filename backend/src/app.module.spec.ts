@@ -56,6 +56,7 @@ jest.mock("@nestjs/typeorm", () => ({
 // before that import.
 process.env.DATABASE_URL ??= "postgresql://test@localhost:5432/test";
 process.env.JWT_SECRET ??= "test-secret-that-is-at-least-32-characters";
+process.env.MFA_ENCRYPTION_KEY ??= Buffer.alloc(32, 7).toString("base64");
 
 // Now we can have our imports
 import { Test } from "@nestjs/testing";
@@ -95,6 +96,10 @@ class MockConfigService extends ConfigService {
 const mockConfigService = new MockConfigService();
 
 // Mock feature modules
+jest.mock("./audit/audit.module", () => ({
+  AuditModule: class MockAuditModule extends BaseMockModule {},
+}));
+
 jest.mock("./auth/auth.module", () => ({
   AuthModule: class MockAuthModule extends BaseMockModule {},
 }));

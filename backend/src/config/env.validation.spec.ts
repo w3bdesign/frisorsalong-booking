@@ -1,6 +1,7 @@
 import { validateEnv } from "./env.validation";
 
 const valid = {
+  MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
   DATABASE_URL: "postgresql://frisor@localhost:5432/frisor",
   JWT_SECRET: "x".repeat(32),
 };
@@ -16,6 +17,7 @@ describe("validateEnv", () => {
         "Invalid environment:",
         "- DATABASE_URL is required",
         "- JWT_SECRET must be at least 32 characters (e.g. `openssl rand -base64 48`)",
+        "- MFA_ENCRYPTION_KEY must be 32 bytes in base64 (e.g. `openssl rand -base64 32`)",
         "- PAYMENT_MODE must be one of in_salon, online",
       ].join("\n"),
     );
@@ -23,6 +25,10 @@ describe("validateEnv", () => {
 
   it("requires a missing JWT secret too", () => {
     expect(() => validateEnv({ DATABASE_URL: valid.DATABASE_URL })).toThrow("JWT_SECRET");
+  });
+
+  it("refuses an MFA key of the wrong size", () => {
+    expect(() => validateEnv({ ...valid, MFA_ENCRYPTION_KEY: "c2hvcnQ=" })).toThrow("MFA_ENCRYPTION_KEY");
   });
 
   it("requires the public https address in production", () => {

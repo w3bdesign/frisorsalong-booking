@@ -12,6 +12,9 @@ declare module 'vue-router' {
   }
 }
 
+/** Where a user finishes what the API requires before it opens the staff routes. */
+const SETUP_PAGES = { password: 'admin-password', mfa: 'admin-mfa' } as const
+
 /**
  * Global navigation guard. Public routes pass straight through; admin routes
  * require a valid session, and admin-only routes require the admin role.
@@ -30,6 +33,9 @@ export async function adminGuard(
 
   const isAuthenticated = await authStore.checkAuth()
   if (!isAuthenticated) return { name: 'admin-login' }
+
+  const setup = authStore.user?.setupRequired
+  if (setup && to.name !== SETUP_PAGES[setup]) return { name: SETUP_PAGES[setup] }
 
   if (to.meta.requiresAdmin && !authStore.isAdmin) {
     return { name: 'admin-dashboard' }

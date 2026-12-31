@@ -17,6 +17,8 @@ describe("OrdersController", () => {
       password: "password",
       role: UserRole.CUSTOMER,
       phoneNumber: null,
+      tokenVersion: 0,
+      mustChangePassword: false,
       createdAt: new Date(),
       updatedAt: new Date(),
       hashPassword: async (): Promise<void> => {
@@ -112,11 +114,12 @@ describe("OrdersController", () => {
 
       mockOrdersService.createFromBooking.mockResolvedValue(mockOrder);
 
-      const result = await controller.create(bookingId);
+      const result = await controller.create(bookingId, mockAdminUser);
 
       expect(result).toEqual(mockOrder);
       expect(mockOrdersService.createFromBooking).toHaveBeenCalledWith(
-        bookingId
+        bookingId,
+        mockAdminUser.id,
       );
     });
   });

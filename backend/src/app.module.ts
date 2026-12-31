@@ -1,8 +1,9 @@
-import { Module } from "@nestjs/common";
+import { ClassSerializerInterceptor, Module } from "@nestjs/common";
 import { TypeOrmModule } from "@nestjs/typeorm";
 import { ConfigModule, ConfigService } from "@nestjs/config";
 import { AppController } from "./app.controller";
 import { AppService } from "./app.service";
+import { AuditModule } from "./audit/audit.module";
 import { AuthModule } from "./auth/auth.module";
 import { UsersModule } from "./users/users.module";
 import { BookingsModule } from "./bookings/bookings.module";
@@ -11,7 +12,7 @@ import { ServicesModule } from "./services/services.module";
 import { OrdersModule } from "./orders/orders.module";
 import { ShopsModule } from "./shops/shops.module";
 import { PaymentsModule } from "./payments/payments.module";
-import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { ScheduleModule } from "@nestjs/schedule";
 import { HealthModule } from "./health/health.module";
@@ -40,6 +41,7 @@ import { UnexpectedErrorFilter } from "./config/unexpected-error.filter";
       }),
       inject: [ConfigService],
     }),
+    AuditModule,
     AuthModule,
     UsersModule,
     BookingsModule,
@@ -60,6 +62,8 @@ import { UnexpectedErrorFilter } from "./config/unexpected-error.filter";
   providers: [
     AppService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Applies @Exclude() on entities (e.g. User.password) to every response.
+    { provide: APP_INTERCEPTOR, useClass: ClassSerializerInterceptor },
     { provide: APP_FILTER, useClass: UnexpectedErrorFilter },
   ],
 })

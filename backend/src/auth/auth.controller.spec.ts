@@ -16,6 +16,8 @@ describe("AuthController", () => {
     role: UserRole.CUSTOMER,
     password: "hashed_password",
     phoneNumber: "1234567890",
+    tokenVersion: 0,
+    mustChangePassword: false,
     createdAt: new Date("2025-01-01"),
     updatedAt: new Date("2025-01-01"),
     hashPassword: jest.fn(),
@@ -30,7 +32,7 @@ describe("AuthController", () => {
   const mockAuthService = {
     register: jest.fn().mockImplementation(() => Promise.resolve(mockAuthResponse)),
     login: jest.fn().mockImplementation(() => Promise.resolve(mockAuthResponse)),
-    changePassword: jest.fn().mockResolvedValue(undefined),
+    changePassword: jest.fn().mockResolvedValue({ token: "new_token" }),
   };
 
   beforeEach(async () => {
@@ -84,39 +86,25 @@ describe("AuthController", () => {
     };
 
     it("should successfully login a user", async () => {
-      const result = await controller.login(loginDto);
+      const result = await controller.login(loginDto, "192.0.2.1");
 
       expect(result).toEqual(mockAuthResponse);
-      expect(mockAuthService.login).toHaveBeenCalledWith(loginDto);
+      expect(mockAuthService.login).toHaveBeenCalledWith(loginDto, "192.0.2.1");
     });
 
     it("should pass through service errors", async () => {
       const error = new Error("Login failed");
       mockAuthService.login.mockRejectedValueOnce(error);
 
-      await expect(controller.login(loginDto)).rejects.toThrow(error);
+      await expect(controller.login(loginDto, "192.0.2.1")).rejects.toThrow(error);
     });
   });
 
   describe("getProfile", () => {
-    it("should return the authenticated user", () => {
-      const result = controller.getProfile(mockUser);
+    it("returns the user that JwtStrategy attached to the request", () => {
+      const profile = { ...mockUser, mfaEnabled: true, setupRequired: null };
 
-      expect(result).toEqual(mockUser);
-    });
-
-    it("should return user without password field", () => {
-      const userWithPassword: User = {
-        ...mockUser,
-        password: "hashed_password",
-        hashPassword: jest.fn(),
-        validatePassword: jest.fn(),
-      };
-      const result = controller.getProfile(userWithPassword);
-
-      expect(result).toEqual(userWithPassword);
-      // In practice the JwtStrategy never includes password in the user object
-      // The guard ensures only authenticated users reach this endpoint
+      expect(controller.getProfile(profile)).toBe(profile);
     });
   });
 
@@ -124,7 +112,7 @@ describe("AuthController", () => {
     it("changes the signed-in user's own password", async () => {
       const dto = { currentPassword: "gammeltpassord", newPassword: "nyttpassord1" };
 
-      await expect(controller.changePassword(mockUser, dto)).resolves.toBeUndefined();
+      await expect(controller.changePassword(mockUser, dto)).resolves.toEqual({ token: "new_token" });
 
       expect(mockAuthService.changePassword).toHaveBeenCalledWith("1", dto);
     });

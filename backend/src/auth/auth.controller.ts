@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Patch, Body, HttpCode, UseGuards } from "@nestjs/common";
+import { Controller, Post, Get, Ip, Patch, Body, UseGuards } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
@@ -9,7 +9,7 @@ import {
 } from "@nestjs/swagger";
 import { AuthService } from "./auth.service";
 import { ChangePasswordDto, LoginDto, RegisterDto } from "./dto";
-import { AuthResponse, UserResponse } from "./interfaces/auth.interface";
+import { AuthResponse, MfaChallenge, UserResponse } from "./interfaces/auth.interface";
 import { JwtAuthGuard } from "./guards/jwt-auth.guard";
 import { GetUser } from "./decorators/get-user.decorator";
 import { User } from "../users/entities/user.entity";
@@ -64,7 +64,7 @@ export class AuthController {
   @ApiBody({ type: LoginDto })
   @ApiResponse({
     status: 200,
-    description: "User successfully logged in",
+    description: "Signed in, or `mfaRequired` with a `challengeToken` for POST /auth/mfa/verify",
     schema: {
       properties: {
         user: {
@@ -91,8 +91,8 @@ export class AuthController {
     status: 500,
     description: "Internal server error",
   })
-  async login(@Body() loginDto: LoginDto): Promise<AuthResponse> {
-    return this.authService.login(loginDto);
+  async login(@Body() loginDto: LoginDto, @Ip() ip: string): Promise<AuthResponse | MfaChallenge> {
+    return this.authService.login(loginDto, ip);
   }
 
   @Get("profile")
@@ -107,7 +107,7 @@ export class AuthController {
     status: 401,
     description: "Unauthorized - invalid or expired token",
   })
-  getProfile(@GetUser() user: User): UserResponse {
+  getProfile(@GetUser() user: UserResponse): UserResponse {
     // The JwtStrategy already validates the token and fetches user data.
     // The user object attached to the request does not contain the password.
     return user;
@@ -116,14 +116,17 @@ export class AuthController {
   @Patch("password")
   @UseGuards(JwtAuthGuard)
   @Throttle(AUTH_RATE_LIMIT)
-  @HttpCode(204)
   @ApiBearerAuth()
   @ApiOperation({ summary: "Change the signed-in user's own password" })
   @ApiBody({ type: ChangePasswordDto })
-  @ApiResponse({ status: 204, description: "Password changed" })
+  @ApiResponse({
+    status: 200,
+    description: "Password changed; other sessions are signed out and this token replaces the caller's",
+    schema: { properties: { token: { type: "string" } } },
+  })
   @ApiResponse({ status: 400, description: "Wrong current password or invalid new password" })
   @ApiResponse({ status: 401, description: "Not signed in" })
-  async changePassword(@GetUser() user: User, @Body() dto: ChangePasswordDto): Promise<void> {
-    await this.authService.changePassword(user.id, dto);
+  async changePassword(@GetUser() user: User, @Body() dto: ChangePasswordDto): Promise<{ token: string }> {
+    return this.authService.changePassword(user.id, dto);
   }
 }

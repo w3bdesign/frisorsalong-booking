@@ -83,6 +83,11 @@ export const routes: RouteRecordRaw[] = [
         component: () => import('@/features/admin/views/PasswordView.vue'),
       },
       {
+        path: 'mfa',
+        name: 'admin-mfa',
+        component: () => import('@/features/admin/views/MfaView.vue'),
+      },
+      {
         path: 'settings',
         name: 'admin-settings',
         component: () => import('@/features/admin/views/SettingsView.vue'),

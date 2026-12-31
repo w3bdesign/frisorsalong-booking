@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { AuditService } from '../audit/audit.service';
 import { Order } from './entities/order.entity';
 import { Booking } from '../bookings/entities/booking.entity';
 import { BookingStatus } from '../bookings/entities/booking.entity';
@@ -14,9 +15,10 @@ export class OrdersService {
     @InjectRepository(Booking)
     private readonly bookingRepository: Repository<Booking>,
     private readonly employeesService: EmployeesService,
+    private readonly audit: AuditService,
   ) {}
 
-  async createFromBooking(bookingId: string): Promise<Order> {
+  async createFromBooking(bookingId: string, actorId: string): Promise<Order> {
     const booking = await this.bookingRepository.findOne({
       where: { id: bookingId },
       relations: { customer: true, employee: true, service: true },
@@ -37,19 +39,26 @@ export class OrdersService {
       );
     }
 
-    // Update booking status to completed
-    booking.status = BookingStatus.COMPLETED;
-    await this.bookingRepository.save(booking);
+    return this.orderRepository.manager.transaction(async (manager) => {
+      // Update booking status to completed
+      booking.status = BookingStatus.COMPLETED;
+      await manager.getRepository(Booking).save(booking);
 
-    // Create order
-    const order = this.orderRepository.create({
-      booking,
-      completedAt: new Date(),
-      totalAmount: booking.totalPrice,
+      // Create order
+      const orders = manager.getRepository(Order);
+      const savedOrder: Order = await orders.save(
+        orders.create({
+          booking,
+          completedAt: new Date(),
+          totalAmount: booking.totalPrice,
+        }),
+      );
+      await this.audit.record(
+        { action: 'order.create', actorId, target: { type: 'order', id: savedOrder.id } },
+        manager,
+      );
+      return savedOrder;
     });
-
-    const savedOrder = await this.orderRepository.save(order);
-    return savedOrder;
   }
 
   async findAll(): Promise<Order[]> {

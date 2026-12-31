@@ -149,6 +149,78 @@ describe("Auth Store", () => {
     });
   });
 
+  describe("Two-step login", () => {
+    const failure = (status: number, message: string) => {
+      const error = new AxiosError("Failed");
+      error.response = { status, data: { message } } as typeof error.response;
+      return error;
+    };
+    const atCodeStep = async () => {
+      const store = useAuthStore();
+      mockPost.mockResolvedValueOnce({ data: { mfaRequired: true, challengeToken: "challenge" } });
+      const signedIn = await store.login({ email: "admin@test.com", password: "password123" });
+      return { store, signedIn };
+    };
+
+    it("asks for a code without signing in", async () => {
+      const { store, signedIn } = await atCodeStep();
+
+      expect(signedIn).toBe(false);
+      expect(store.challengeToken).toBe("challenge");
+      expect(store.error).toBeNull();
+      expect(store.isAuthenticated).toBe(false);
+      expect(localStorage.getItem("admin_token")).toBeNull();
+    });
+
+    it("signs in with the code", async () => {
+      const { store } = await atCodeStep();
+      const user = { id: "1", email: "admin@test.com", role: "admin", firstName: "A", lastName: "B" };
+      mockPost.mockResolvedValueOnce({ data: { token: "session", user } });
+
+      await expect(store.verifyMfa("123456")).resolves.toBe(true);
+
+      expect(mockPost).toHaveBeenLastCalledWith("/auth/mfa/verify", { challengeToken: "challenge", code: "123456" });
+      expect(store).toMatchObject({ token: "session", user, challengeToken: null, isLoading: false });
+    });
+
+    it("lets the user try again after a wrong code", async () => {
+      const { store } = await atCodeStep();
+      mockPost.mockRejectedValueOnce(failure(400, "Koden er feil eller allerede brukt"));
+
+      await expect(store.verifyMfa("000000")).resolves.toBe(false);
+
+      expect(store.error).toBe("Koden er feil eller allerede brukt");
+      expect(store.challengeToken).toBe("challenge");
+    });
+
+    it("keeps the challenge when the server cannot be reached", async () => {
+      const { store } = await atCodeStep();
+      mockPost.mockRejectedValueOnce(new AxiosError("Network Error"));
+
+      await store.verifyMfa("123456");
+
+      expect(store.error).toBe("Kunne ikke sjekke koden. Prøv igjen");
+      expect(store.challengeToken).toBe("challenge");
+    });
+
+    it("goes back to the password when the challenge has expired", async () => {
+      const { store } = await atCodeStep();
+      mockPost.mockRejectedValueOnce(failure(401, "x"));
+
+      await store.verifyMfa("123456");
+
+      expect(store.challengeToken).toBeNull();
+      expect(store.error).toBe("Økt utløpt. Vennligst logg inn igjen.");
+    });
+
+    it("can be cancelled", async () => {
+      const { store } = await atCodeStep();
+      store.error = "feil";
+      store.cancelMfa();
+      expect(store).toMatchObject({ challengeToken: null, error: null });
+    });
+  });
+
   describe("Logout", () => {
     it("should clear auth state and localStorage", () => {
       const store = useAuthStore();

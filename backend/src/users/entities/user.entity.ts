@@ -12,6 +12,9 @@ import * as bcrypt from "bcrypt";
 
 const BCRYPT_HASH = /^\$2[abxy]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
+/** Update expression that ends every session issued so far (see `User.tokenVersion`). */
+export const nextTokenVersion = (): string => '"token_version" + 1';
+
 export enum UserRole {
   CUSTOMER = "customer",
   EMPLOYEE = "employee",
@@ -45,6 +48,15 @@ export class User {
 
   @Column({ type: "varchar", nullable: true })
   phoneNumber!: string | null;
+
+  /** Copied into each JWT; a token with another version is refused. Raised when the password changes. */
+  @Column({ name: "token_version", type: "integer", default: 0 })
+  @Exclude()
+  tokenVersion!: number;
+
+  /** Set while the password is a temporary one that an admin has seen. */
+  @Column({ name: "must_change_password", type: "boolean", default: false })
+  mustChangePassword!: boolean;
 
   @CreateDateColumn({ type: "timestamptz" })
   createdAt!: Date;

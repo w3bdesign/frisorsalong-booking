@@ -11,6 +11,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, Repository } from "typeorm";
 import { randomBytes } from "node:crypto";
 import { ShopCode } from "./entities/shop-code.entity";
+import { AuditService } from "../audit/audit.service";
 import { DAY_NAMES, startOfOsloDay } from "../config/time";
 import { DAY_LABELS, OpeningHours, invalidDay, openingStatus } from "./opening-hours";
 import { ShopSettingsDto, ShopStatusDto, UpdateShopSettingsDto } from "./dto/shop-settings.dto";
@@ -23,7 +24,8 @@ export const QUEUE_CLOSED_TODAY_MESSAGE = "Køen er stengt for i dag";
 export class ShopsService {
   constructor(
     @InjectRepository(ShopCode)
-    private readonly shopCodeRepository: Repository<ShopCode>
+    private readonly shopCodeRepository: Repository<ShopCode>,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -102,7 +104,7 @@ export class ShopsService {
     return toSettings(await this.primaryShop());
   }
 
-  async updateSettings(dto: UpdateShopSettingsDto): Promise<ShopSettingsDto> {
+  async updateSettings(dto: UpdateShopSettingsDto, actorId: string): Promise<ShopSettingsDto> {
     // Only the open/close times are kept; a missing day is closed.
     const openingHours = Object.fromEntries(
       DAY_NAMES.map((day) => {
@@ -121,7 +123,14 @@ export class ShopsService {
     shop.lastJoinMinutesBeforeClose = dto.lastJoinMinutesBeforeClose;
     shop.openingHours = openingHours;
     shop.closedDates = [...new Set(dto.closedDates)].sort((a, b) => a.localeCompare(b));
-    return toSettings(await this.shopCodeRepository.save(shop));
+    return this.shopCodeRepository.manager.transaction(async (manager) => {
+      const saved: ShopCode = await manager.getRepository(ShopCode).save(shop);
+      await this.audit.record(
+        { action: "shop_settings.update", actorId, target: { type: "shop", id: shop.id } },
+        manager,
+      );
+      return toSettings(saved);
+    });
   }
 
   private async primaryShop(): Promise<ShopCode> {

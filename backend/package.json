@@ -29,7 +29,8 @@
     "migration:generate": "npm run typeorm -- migration:generate -d typeorm.config.ts",
     "migration:run": "npm run typeorm -- migration:run -d typeorm.config.ts",
     "migration:revert": "npm run typeorm -- migration:revert -d typeorm.config.ts",
-    "seed": "ts-node src/database/seeds/seed.ts"
+    "seed": "ts-node src/database/seeds/seed.ts",
+    "admin:reset-mfa": "ts-node src/database/scripts/reset-mfa.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.7.6",

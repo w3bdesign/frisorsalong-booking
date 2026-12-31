@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { Reflector } from '@nestjs/core';
-import { ExecutionContext } from '@nestjs/common';
+import { ExecutionContext, ForbiddenException } from '@nestjs/common';
 import { RolesGuard } from './roles.guard';
 import { UserRole } from '../../users/entities/user.entity';
 
@@ -106,6 +106,23 @@ describe('RolesGuard', () => {
         mockContext.getHandler(),
         mockContext.getClass(),
       ]);
+    });
+
+    it.each([
+      ['password', 'PASSWORD_CHANGE_REQUIRED', 'Du må bytte det midlertidige passordet først'],
+      ['mfa', 'MFA_SETUP_REQUIRED', 'Du må slå på totrinnsinnlogging først'],
+    ])('stays closed until the %s setup is done', (setupRequired, code, message) => {
+      mockReflector.getAllAndOverride.mockReturnValue([UserRole.ADMIN]);
+      mockGetRequest.mockReturnValue({ user: { role: UserRole.ADMIN, setupRequired } });
+
+      let thrown: unknown;
+      try {
+        guard.canActivate(mockExecutionContext);
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(ForbiddenException);
+      expect((thrown as ForbiddenException).getResponse()).toEqual({ statusCode: 403, code, message });
     });
 
     it('should deny access when user is null', () => {

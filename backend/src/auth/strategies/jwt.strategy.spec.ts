@@ -3,11 +3,15 @@ import { ConfigService } from '@nestjs/config';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtStrategy } from './jwt.strategy';
+import { MfaService } from '../mfa/mfa.service';
+import { UsersService } from '../../users/users.service';
 import { User, UserRole } from '../../users/entities/user.entity';
 
 interface JwtPayload {
   sub: string;
   email: string;
+  ver?: number;
+  purpose?: string;
   iat?: number;
   exp?: number;
 }
@@ -27,6 +31,8 @@ describe('JwtStrategy', () => {
   const mockUsersRepository = {
     findOne: jest.fn(),
   };
+  const mockUsersService = { isDeactivatedEmployee: jest.fn().mockResolvedValue(false) };
+  const mockMfaService = { isEnabled: jest.fn().mockResolvedValue(false) };
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -40,6 +46,8 @@ describe('JwtStrategy', () => {
           provide: getRepositoryToken(User),
           useValue: mockUsersRepository,
         },
+        { provide: UsersService, useValue: mockUsersService },
+        { provide: MfaService, useValue: mockMfaService },
       ],
     }).compile();
 
@@ -63,7 +71,8 @@ describe('JwtStrategy', () => {
   describe('validate', () => {
     const mockPayload: JwtPayload = {
       sub: 'user-123',
-      email: 'test@example.com'
+      email: 'test@example.com',
+      ver: 2,
     };
 
     const mockUser: Partial<User> = {
@@ -72,6 +81,8 @@ describe('JwtStrategy', () => {
       firstName: 'John',
       lastName: 'Doe',
       role: UserRole.CUSTOMER,
+      tokenVersion: 2,
+      mustChangePassword: false,
     };
 
     it('should return user when payload is valid', async () => {
@@ -85,11 +96,13 @@ describe('JwtStrategy', () => {
         firstName: mockUser.firstName,
         lastName: mockUser.lastName,
         role: mockUser.role,
+        mfaEnabled: false,
+        setupRequired: null,
       });
 
       expect(mockUsersRepository.findOne).toHaveBeenCalledWith({
         where: { id: mockPayload.sub },
-        select: { id: true, email: true, firstName: true, lastName: true, role: true },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true, tokenVersion: true, mustChangePassword: true },
       });
     });
 
@@ -102,7 +115,7 @@ describe('JwtStrategy', () => {
 
       expect(mockUsersRepository.findOne).toHaveBeenCalledWith({
         where: { id: mockPayload.sub },
-        select: { id: true, email: true, firstName: true, lastName: true, role: true },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true, tokenVersion: true, mustChangePassword: true },
       });
     });
 
@@ -139,7 +152,7 @@ describe('JwtStrategy', () => {
 
       expect(mockUsersRepository.findOne).toHaveBeenCalledWith({
         where: { id: mockPayload.sub },
-        select: { id: true, email: true, firstName: true, lastName: true, role: true },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true, tokenVersion: true, mustChangePassword: true },
       });
 
       loggerSpy.mockRestore();
@@ -151,6 +164,41 @@ describe('JwtStrategy', () => {
       await expect(strategy.validate(mockPayload))
         .rejects
         .toThrow(new UnauthorizedException('Ugyldige brukerdata'));
+    });
+
+    it.each([1, undefined])('refuses a token from before the password changed (version %s)', async (ver) => {
+      mockUsersRepository.findOne.mockResolvedValue(mockUser);
+
+      await expect(strategy.validate({ ...mockPayload, ver }))
+        .rejects
+        .toThrow(new UnauthorizedException('Økten er avsluttet. Logg inn på nytt.'));
+    });
+
+    it('refuses an MFA challenge used as a session', async () => {
+      await expect(strategy.validate({ ...mockPayload, purpose: 'mfa' }))
+        .rejects
+        .toThrow(new UnauthorizedException('Ugyldig innhold i token'));
+      expect(mockUsersRepository.findOne).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [false, 'mfa'],
+      [true, null],
+    ])('tells the guard what an admin with MFA %s must set up', async (mfaEnabled, setupRequired) => {
+      mockUsersRepository.findOne.mockResolvedValue({ ...mockUser, role: UserRole.ADMIN });
+      mockMfaService.isEnabled.mockResolvedValueOnce(mfaEnabled);
+
+      await expect(strategy.validate(mockPayload)).resolves.toMatchObject({ mfaEnabled, setupRequired });
+    });
+
+    it('refuses a deactivated employee', async () => {
+      mockUsersRepository.findOne.mockResolvedValue(mockUser);
+      mockUsersService.isDeactivatedEmployee.mockResolvedValueOnce(true);
+
+      await expect(strategy.validate(mockPayload))
+        .rejects
+        .toThrow(new UnauthorizedException('Kontoen er deaktivert'));
+      expect(mockUsersService.isDeactivatedEmployee).toHaveBeenCalledWith('user-123');
     });
 
     it('should use a generic message when a non-Error value is thrown', async () => {
@@ -172,7 +220,7 @@ describe('JwtStrategy', () => {
     it('should refuse to start without JWT_SECRET', () => {
       const config = { get: () => undefined } as unknown as ConfigService;
 
-      expect(() => new JwtStrategy(config, usersRepository)).toThrow(
+      expect(() => new JwtStrategy(config, usersRepository, mockUsersService as never, mockMfaService as never)).toThrow(
         'JWT_SECRET is not configured',
       );
     });

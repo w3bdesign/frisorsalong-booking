@@ -57,7 +57,7 @@ describe("norwegianValidationMessages", () => {
     ).toEqual([
       "Vennligst oppgi en gyldig e-postadresse",
       "Passordet må være tekst",
-      "Passordet må være minst 8 tegn langt",
+      "Passordet må være minst 15 tegn langt",
     ]);
   });
 

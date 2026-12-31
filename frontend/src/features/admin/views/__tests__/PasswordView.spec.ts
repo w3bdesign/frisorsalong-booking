@@ -1,10 +1,14 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/lib/api'
+import { useAuthStore } from '../../stores/auth'
 import PasswordView from '../PasswordView.vue'
 
-vi.mock('@/lib/api', () => ({ default: { patch: vi.fn() } }))
+const push = vi.fn()
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/lib/api', () => ({ default: { get: vi.fn(), patch: vi.fn() } }))
 const mockPatch = vi.mocked(api.patch)
 
 const fill = async (current: string, next: string, repeat = next) => {
@@ -20,10 +24,13 @@ const fill = async (current: string, next: string, repeat = next) => {
 describe('PasswordView', () => {
   beforeEach(() => {
     mockPatch.mockReset()
+    push.mockReset()
+    localStorage.clear()
+    setActivePinia(createPinia())
   })
 
   it('changes the password and clears the form', async () => {
-    mockPatch.mockResolvedValue({ data: undefined })
+    mockPatch.mockResolvedValue({ data: { token: 'new-token' } })
 
     const wrapper = await fill('gammeltpassord', 'nyttpassord1')
 
@@ -31,10 +38,35 @@ describe('PasswordView', () => {
       currentPassword: 'gammeltpassord',
       newPassword: 'nyttpassord1',
     })
-    expect(wrapper.find('output').text()).toBe('Passordet er endret.')
+    expect(wrapper.find('output').text()).toBe('Passordet er endret. Andre enheter er logget ut.')
+    // The old token stops working, so the session continues on the new one.
+    expect(useAuthStore().token).toBe('new-token')
+    expect(localStorage.getItem('admin_token')).toBe('new-token')
     expect((wrapper.find('#password-current').element as HTMLInputElement).value).toBe('')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(push).not.toHaveBeenCalled()
     expect(wrapper.find('button[type="submit"]').text()).toBe('Bytt passord')
+  })
+
+  it('moves on after a temporary password is replaced', async () => {
+    const user = { id: '1', email: 'a@b.no', firstName: 'A', lastName: 'B', role: 'employee' as const }
+    useAuthStore().user = { ...user, setupRequired: 'password' }
+    mockPatch.mockResolvedValue({ data: { token: 'new-token' } })
+    vi.mocked(api.get).mockResolvedValue({ data: { ...user, setupRequired: null } })
+
+    const wrapper = await fill('midlertidig', 'et-langt-nytt-passord')
+
+    expect(api.get).toHaveBeenCalledWith('/auth/profile')
+    expect(useAuthStore().user?.setupRequired).toBeNull()
+    expect(push).toHaveBeenCalledWith({ name: 'admin-dashboard' })
+    expect(wrapper.text()).not.toContain('midlertidig passord')
+  })
+
+  it('explains why a temporary password must be replaced', () => {
+    useAuthStore().user = {
+      id: '1', email: 'a@b.no', firstName: 'A', lastName: 'B', role: 'employee', setupRequired: 'password',
+    }
+    expect(mount(PasswordView).text()).toContain('Du har et midlertidig passord')
   })
 
   it('stops when the new passwords differ', async () => {
@@ -63,7 +95,7 @@ describe('PasswordView', () => {
     mockPatch.mockReturnValue(
       new Promise((resolve) => {
         finish = () => {
-          resolve({ data: undefined })
+          resolve({ data: { token: 'new-token' } })
         }
       }),
     )

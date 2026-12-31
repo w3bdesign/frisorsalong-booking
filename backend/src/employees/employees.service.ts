@@ -1,17 +1,19 @@
 import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Not, MoreThan, LessThan, FindOptionsWhere, EntityManager } from 'typeorm';
+import { AuditAction } from '../audit/audit-event.entity';
+import { AuditService } from '../audit/audit.service';
 import { Employee } from './entities/employee.entity';
 import { CreateEmployeeDto } from './dto/create-employee.dto';
 import { UpdateEmployeeDto } from './dto/update-employee.dto';
 import * as bcrypt from 'bcrypt';
 import { randomBytes } from 'node:crypto';
 
-/** An 8-character temporary password from a cryptographically secure source. */
+/** A 16-character temporary password from a cryptographically secure source. */
 function generateTemporaryPassword(): string {
-  return randomBytes(6).toString('base64url');
+  return randomBytes(12).toString('base64url');
 }
-import { User, UserRole } from '../users/entities/user.entity';
+import { User, UserRole, nextTokenVersion } from '../users/entities/user.entity';
 import { Booking } from '../bookings/entities/booking.entity';
 import { DayName, osloWeekdayAndMinutes } from '../config/time';
 
@@ -20,6 +22,8 @@ interface TimeSlot {
   end: string;
 }
 
+
+const accessAction = (isActive: boolean): AuditAction => (isActive ? 'employee.restore' : 'employee.deactivate');
 
 type Availability = Record<DayName, TimeSlot[] | undefined>;
 
@@ -32,9 +36,10 @@ export class EmployeesService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Booking)
     private readonly bookingRepository: Repository<Booking>,
+    private readonly audit: AuditService,
   ) {}
 
-  async create(createEmployeeDto: CreateEmployeeDto): Promise<{ employee: Employee; temporaryPassword: string }> {
+  async create(createEmployeeDto: CreateEmployeeDto, actorId: string): Promise<{ employee: Employee; temporaryPassword: string }> {
     // Check if email already exists
     const existingUser = await this.userRepository.findOne({
       where: { email: createEmployeeDto.email }
@@ -53,21 +58,28 @@ export class EmployeesService {
       firstName: createEmployeeDto.firstName,
       lastName: createEmployeeDto.lastName,
       password: hashedPassword,
-      role: UserRole.EMPLOYEE
+      role: UserRole.EMPLOYEE,
+      mustChangePassword: true,
     });
 
-    const savedUser = await this.userRepository.save(user);
+    const savedEmployee = await this.employeeRepository.manager.transaction(async (manager) => {
+      const savedUser = await manager.getRepository(User).save(user);
 
-    // Create employee
-    const employee = this.employeeRepository.create({
-      user: savedUser,
-      specializations: createEmployeeDto.specializations,
-      isActive: true,
-      availability: {}
+      // Create employee
+      const employee = this.employeeRepository.create({
+        user: savedUser,
+        specializations: createEmployeeDto.specializations,
+        isActive: true,
+        availability: {}
+      });
+      const saved: Employee = await manager.getRepository(Employee).save(employee);
+      await this.audit.record(
+        { action: 'employee.create', actorId, target: { type: 'employee', id: saved.id } },
+        manager,
+      );
+      return saved;
     });
 
-    const savedEmployee = await this.employeeRepository.save(employee);
-    
     return {
       employee: savedEmployee,
       temporaryPassword
@@ -186,34 +198,57 @@ export class EmployeesService {
     return overlappingBookings === 0;
   }
 
-  async resetPassword(id: string): Promise<{ temporaryPassword: string }> {
+  async resetPassword(id: string, actorId: string): Promise<{ temporaryPassword: string }> {
     const employee = await this.findOne(id);
     const temporaryPassword = generateTemporaryPassword();
     const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
 
-    await this.userRepository.update(employee.user.id, {
-      password: hashedPassword
+    await this.userRepository.manager.transaction(async (manager) => {
+      await manager.getRepository(User).update(employee.user.id, {
+        password: hashedPassword,
+        tokenVersion: nextTokenVersion,
+        mustChangePassword: true,
+      });
+      await this.audit.record(
+        { action: 'password.reset', actorId, target: { type: 'user', id: employee.user.id } },
+        manager,
+      );
     });
 
     return { temporaryPassword };
   }
 
-  async update(id: string, updateEmployeeDto: UpdateEmployeeDto): Promise<Employee> {
+  async update(id: string, updateEmployeeDto: UpdateEmployeeDto, actorId: string): Promise<Employee> {
     const employee = await this.findOne(id);
+    const wasActive = employee.isActive;
     const updated: Employee = Object.assign(employee, updateEmployeeDto);
-    const saved: Employee = await this.employeeRepository.save(updated);
-    return saved;
+    const actions: AuditAction[] = ['employee.update'];
+    // Losing or regaining access gets its own event, however it was done.
+    if (updated.isActive !== wasActive) actions.push(accessAction(updated.isActive));
+    return this.saveWithAudit(updated, actions, actorId);
   }
 
-  async remove(id: string): Promise<void> {
-    const employee = await this.findOne(id);
-    employee.isActive = false;
-    await this.employeeRepository.save(employee);
+  async remove(id: string, actorId: string): Promise<void> {
+    await this.setActive(id, false, actorId);
   }
 
-  async restore(id: string): Promise<void> {
+  async restore(id: string, actorId: string): Promise<void> {
+    await this.setActive(id, true, actorId);
+  }
+
+  private async setActive(id: string, isActive: boolean, actorId: string): Promise<void> {
     const employee = await this.findOne(id);
-    employee.isActive = true;
-    await this.employeeRepository.save(employee);
+    employee.isActive = isActive;
+    await this.saveWithAudit(employee, [accessAction(isActive)], actorId);
+  }
+
+  private saveWithAudit(employee: Employee, actions: AuditAction[], actorId: string): Promise<Employee> {
+    return this.employeeRepository.manager.transaction(async (manager) => {
+      const saved: Employee = await manager.getRepository(Employee).save(employee);
+      for (const action of actions) {
+        await this.audit.record({ action, actorId, target: { type: 'employee', id: employee.id } }, manager);
+      }
+      return saved;
+    });
   }
 }
