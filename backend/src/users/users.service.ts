@@ -1,13 +1,16 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
-import { User } from "./entities/user.entity";
+import { Employee } from "../employees/entities/employee.entity";
+import { User, nextTokenVersion } from "./entities/user.entity";
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
+    @InjectRepository(Employee)
+    private readonly employeesRepository: Repository<Employee>,
   ) {}
 
   async findOne(id: string): Promise<User> {
@@ -32,5 +35,19 @@ export class UsersService {
   async update(id: string, userData: Partial<User>): Promise<User> {
     await this.usersRepository.update(id, userData);
     return this.findOne(id);
+  }
+
+  /** Stores a new password hash and ends all sessions signed in with the old password. */
+  async setPassword(id: string, passwordHash: string): Promise<User> {
+    await this.usersRepository.update(id, {
+      password: passwordHash,
+      tokenVersion: nextTokenVersion,
+    });
+    return this.findOne(id);
+  }
+
+  /** True for staff whose employee record is inactive; admins and customers have no such record. */
+  isDeactivatedEmployee(userId: string): Promise<boolean> {
+    return this.employeesRepository.exists({ where: { user: { id: userId }, isActive: false } });
   }
 }

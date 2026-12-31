@@ -32,6 +32,7 @@ export const updateAdminPassword = async (dataSource: DataSource): Promise<void>
 
     // Update with raw password - let the entity handle hashing
     adminUser.password = adminPassword;
+    adminUser.tokenVersion += 1; // ends sessions signed in with the old password
     await userRepository.save(adminUser);
     console.log("Admin password updated in database");
 

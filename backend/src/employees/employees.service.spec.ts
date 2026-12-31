@@ -4,7 +4,7 @@ import { Repository, Not, LessThan, MoreThan, EntityManager } from 'typeorm';
 import { EmployeesService } from './employees.service';
 import { Employee } from './entities/employee.entity';
 import { Booking } from '../bookings/entities/booking.entity';
-import { User, UserRole } from '../users/entities/user.entity';
+import { User, UserRole, nextTokenVersion } from '../users/entities/user.entity';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 
@@ -227,6 +227,8 @@ describe('EmployeesService', () => {
         mockEmployee.user.id,
         expect.objectContaining({
           password: 'hashed_password',
+          // Ends the sessions signed in with the old password.
+          tokenVersion: nextTokenVersion,
         }),
       );
     });

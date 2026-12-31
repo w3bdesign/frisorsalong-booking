@@ -17,6 +17,7 @@ describe("OrdersController", () => {
       password: "password",
       role: UserRole.CUSTOMER,
       phoneNumber: null,
+      tokenVersion: 0,
       createdAt: new Date(),
       updatedAt: new Date(),
       hashPassword: async (): Promise<void> => {

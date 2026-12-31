@@ -9,6 +9,7 @@ const mockUserEntity = {
   id: 'user-1',
   email: 'admin@example.com',
   password: 'old-password',
+  tokenVersion: 3,
   validatePassword: jest.fn().mockResolvedValue(true),
 };
 
@@ -76,6 +77,7 @@ describe('updateAdminPassword', () => {
       expect.objectContaining({
         email: 'admin@example.com',
         password: 'new-password',
+        tokenVersion: 4,
       }),
     );
 

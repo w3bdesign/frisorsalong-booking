@@ -11,8 +11,22 @@ import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcrypt";
 import { UsersService } from "../users/users.service";
 import { ChangePasswordDto, LoginDto, RegisterDto } from "./dto";
-import { AuthResponse, JwtPayload } from "./interfaces/auth.interface";
+import { AuthResponse, JwtPayload, UserResponse } from "./interfaces/auth.interface";
 import { User, UserRole } from "../users/entities/user.entity";
+
+/** An explicit list, so a new column on User is private until it is added here. */
+function toUserResponse(user: User): UserResponse {
+  return {
+    id: user.id,
+    email: user.email,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    role: user.role,
+    phoneNumber: user.phoneNumber,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
+}
 
 @Injectable()
 export class AuthService {
@@ -41,10 +55,9 @@ export class AuthService {
       });
 
       const token = this.generateToken(user);
-      const userWithoutPassword = this.excludePassword(user);
 
       return {
-        user: userWithoutPassword,
+        user: toUserResponse(user),
         token,
       };
     } catch (error: unknown) {
@@ -71,12 +84,15 @@ export class AuthService {
       if (!isPasswordValid) {
         throw new UnauthorizedException("Ugyldige innloggingsdetaljer");
       }
+      // Same answer as a wrong password: don't reveal that the account exists.
+      if (await this.usersService.isDeactivatedEmployee(user.id)) {
+        throw new UnauthorizedException("Ugyldige innloggingsdetaljer");
+      }
 
       const token = this.generateToken(user);
-      const userWithoutPassword = this.excludePassword(user);
 
       return {
-        user: userWithoutPassword,
+        user: toUserResponse(user),
         token,
       };
     } catch (error: unknown) {
@@ -91,9 +107,10 @@ export class AuthService {
   /**
    * Lets a signed-in user replace their own password. A wrong current
    * password answers 400, not 401: a 401 would log the staff member out of
-   * the admin panel.
+   * the admin panel. All earlier sessions end; the returned token replaces the
+   * caller's own.
    */
-  async changePassword(userId: string, dto: ChangePasswordDto): Promise<void> {
+  async changePassword(userId: string, dto: ChangePasswordDto): Promise<{ token: string }> {
     const user = await this.usersService.findOne(userId);
     if (!(await bcrypt.compare(dto.currentPassword, user.password))) {
       throw new BadRequestException("Det nåværende passordet er feil");
@@ -101,8 +118,9 @@ export class AuthService {
     if (dto.newPassword === dto.currentPassword) {
       throw new BadRequestException("Det nye passordet må være forskjellig fra det gamle");
     }
-    // update() skips the entity's hashing hook, so hash here.
-    await this.usersService.update(userId, { password: await bcrypt.hash(dto.newPassword, 10) });
+    // An update skips the entity's hashing hook, so hash here.
+    const updated = await this.usersService.setPassword(userId, await bcrypt.hash(dto.newPassword, 10));
+    return { token: this.generateToken(updated) };
   }
 
   private generateToken(user: User): string {
@@ -110,14 +128,10 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       role: user.role,
+      ver: user.tokenVersion,
     };
 
     const token: string = this.jwtService.sign(payload);
     return token;
-  }
-
-  private excludePassword<T extends { password: string }>(user: T): Omit<T, 'password'> {
-    const { password: _password, ...userWithoutPassword } = user;
-    return userWithoutPassword;
   }
 }

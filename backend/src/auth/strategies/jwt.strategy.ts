@@ -5,10 +5,13 @@ import { ConfigService } from "@nestjs/config";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository } from "typeorm";
 import { User } from "../../users/entities/user.entity";
+import { UsersService } from "../../users/users.service";
 
 interface JwtPayload {
   sub: string;
   email: string;
+  /** `User.tokenVersion` when the token was issued; missing in tokens from before it existed. */
+  ver?: number;
   iat?: number;
   exp?: number;
 }
@@ -28,7 +31,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(
     private readonly configService: ConfigService,
     @InjectRepository(User)
-    private readonly usersRepository: Repository<User>
+    private readonly usersRepository: Repository<User>,
+    private readonly usersService: UsersService,
   ) {
     const jwtSecret = configService.get<string>("JWT_SECRET");
     if (!jwtSecret) {
@@ -53,7 +57,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
       const user = await this.usersRepository.findOne({
         where: { id: payload.sub },
-        select: { id: true, email: true, firstName: true, lastName: true, role: true },
+        select: { id: true, email: true, firstName: true, lastName: true, role: true, tokenVersion: true },
       });
 
       if (!user) {
@@ -62,6 +66,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
       if (!this.isValidUser(user)) {
         throw new UnauthorizedException("Ugyldige brukerdata");
+      }
+
+      // The password was changed or reset after this token was issued.
+      if (payload.ver !== user.tokenVersion) {
+        throw new UnauthorizedException("Økten er avsluttet. Logg inn på nytt.");
+      }
+
+      if (await this.usersService.isDeactivatedEmployee(user.id)) {
+        throw new UnauthorizedException("Kontoen er deaktivert");
       }
 
       // Return a plain object instead of the entity

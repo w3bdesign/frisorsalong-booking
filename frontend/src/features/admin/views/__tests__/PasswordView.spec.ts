@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { AxiosError, type AxiosResponse } from 'axios'
 import api from '@/lib/api'
+import { useAuthStore } from '../../stores/auth'
 import PasswordView from '../PasswordView.vue'
 
 vi.mock('@/lib/api', () => ({ default: { patch: vi.fn() } }))
@@ -20,10 +22,12 @@ const fill = async (current: string, next: string, repeat = next) => {
 describe('PasswordView', () => {
   beforeEach(() => {
     mockPatch.mockReset()
+    localStorage.clear()
+    setActivePinia(createPinia())
   })
 
   it('changes the password and clears the form', async () => {
-    mockPatch.mockResolvedValue({ data: undefined })
+    mockPatch.mockResolvedValue({ data: { token: 'new-token' } })
 
     const wrapper = await fill('gammeltpassord', 'nyttpassord1')
 
@@ -31,7 +35,10 @@ describe('PasswordView', () => {
       currentPassword: 'gammeltpassord',
       newPassword: 'nyttpassord1',
     })
-    expect(wrapper.find('output').text()).toBe('Passordet er endret.')
+    expect(wrapper.find('output').text()).toBe('Passordet er endret. Andre enheter er logget ut.')
+    // The old token stops working, so the session continues on the new one.
+    expect(useAuthStore().token).toBe('new-token')
+    expect(localStorage.getItem('admin_token')).toBe('new-token')
     expect((wrapper.find('#password-current').element as HTMLInputElement).value).toBe('')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(wrapper.find('button[type="submit"]').text()).toBe('Bytt passord')
@@ -63,7 +70,7 @@ describe('PasswordView', () => {
     mockPatch.mockReturnValue(
       new Promise((resolve) => {
         finish = () => {
-          resolve({ data: undefined })
+          resolve({ data: { token: 'new-token' } })
         }
       }),
     )

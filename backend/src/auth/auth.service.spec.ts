@@ -22,13 +22,15 @@ describe("AuthService", () => {
     lastName: "User",
     password: "hashedPassword",
     role: UserRole.CUSTOMER,
+    tokenVersion: 2,
   };
 
   const mockUsersService = {
     findByEmail: jest.fn().mockImplementation(() => Promise.resolve(null)),
     create: jest.fn().mockImplementation(() => Promise.resolve(mockUser)),
     findOne: jest.fn(),
-    update: jest.fn(),
+    setPassword: jest.fn(),
+    isDeactivatedEmployee: jest.fn().mockResolvedValue(false),
   };
 
   const mockJwtService = {
@@ -141,6 +143,26 @@ describe("AuthService", () => {
       );
     });
 
+    it("never returns the password hash or the token version", async () => {
+      mockUsersService.findByEmail.mockResolvedValueOnce({ ...mockUser, addedLater: "secret" });
+
+      const { user } = await service.login(loginDto);
+
+      expect(new Set(Object.keys(user))).toEqual(
+        new Set(["id", "email", "firstName", "lastName", "role", "phoneNumber", "createdAt", "updatedAt"]),
+      );
+      expect(mockJwtService.sign).toHaveBeenCalledWith(expect.objectContaining({ ver: 2 }));
+    });
+
+    it("refuses a deactivated employee with the same message as a wrong password", async () => {
+      mockUsersService.findByEmail.mockResolvedValueOnce(mockUser);
+      mockUsersService.isDeactivatedEmployee.mockResolvedValueOnce(true);
+
+      await expect(service.login(loginDto)).rejects.toThrow("Ugyldige innloggingsdetaljer");
+      expect(mockUsersService.isDeactivatedEmployee).toHaveBeenCalledWith("1");
+      expect(mockJwtService.sign).not.toHaveBeenCalled();
+    });
+
     it("should throw UnauthorizedException if password is invalid", async () => {
       mockUsersService.findByEmail.mockResolvedValueOnce(mockUser);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
@@ -176,15 +198,19 @@ describe("AuthService", () => {
       mockUsersService.findOne.mockResolvedValue(mockUser);
     });
 
-    it("stores a hash of the new password", async () => {
+    it("stores a hash of the new password and returns a new token", async () => {
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       (bcrypt.hash as jest.Mock).mockResolvedValue("newHash");
 
-      await service.changePassword("1", dto);
+      mockUsersService.setPassword.mockResolvedValue({ ...mockUser, tokenVersion: 3 });
+
+      await expect(service.changePassword("1", dto)).resolves.toEqual({ token: "jwt_token" });
 
       expect(bcrypt.compare).toHaveBeenCalledWith("gammeltpassord", "hashedPassword");
       expect(bcrypt.hash).toHaveBeenCalledWith("nyttpassord1", 10);
-      expect(mockUsersService.update).toHaveBeenCalledWith("1", { password: "newHash" });
+      expect(mockUsersService.setPassword).toHaveBeenCalledWith("1", "newHash");
+      // The new token belongs to the new version, so it outlives the change.
+      expect(mockJwtService.sign).toHaveBeenCalledWith(expect.objectContaining({ sub: "1", ver: 3 }));
     });
 
     it("refuses a wrong current password with 400, not 401", async () => {
@@ -193,7 +219,7 @@ describe("AuthService", () => {
       await expect(service.changePassword("1", dto)).rejects.toThrow(
         new BadRequestException("Det nåværende passordet er feil"),
       );
-      expect(mockUsersService.update).not.toHaveBeenCalled();
+      expect(mockUsersService.setPassword).not.toHaveBeenCalled();
     });
 
     it("refuses to keep the same password", async () => {
@@ -202,7 +228,7 @@ describe("AuthService", () => {
       await expect(
         service.changePassword("1", { currentPassword: "nyttpassord1", newPassword: "nyttpassord1" }),
       ).rejects.toThrow("Det nye passordet må være forskjellig fra det gamle");
-      expect(mockUsersService.update).not.toHaveBeenCalled();
+      expect(mockUsersService.setPassword).not.toHaveBeenCalled();
     });
   });
 });

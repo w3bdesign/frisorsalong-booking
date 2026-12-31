@@ -49,7 +49,7 @@ services:
   # Dumps the database when it starts and then every 24 hours into ./backups,
   # keeping 14 days. Copy that folder off the server too (see DOCS/DEPLOY.md).
   backup:
-    image: postgres:18
+    image: postgres:19
     restart: unless-stopped
     environment:
       PGHOST: db
@@ -62,7 +62,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
+    # pipefail: without it a failed pg_dump counts as a good (empty) backup.
+    entrypoint: ["/bin/bash", "-o", "pipefail", "-c"]
     command:
       - |
         while true; do

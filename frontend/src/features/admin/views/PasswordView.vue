@@ -42,7 +42,7 @@
       </div>
 
       <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
-      <output class="block text-sm text-green-800">{{ changed ? 'Passordet er endret.' : '' }}</output>
+      <output class="block text-sm text-green-800">{{ changed ? 'Passordet er endret. Andre enheter er logget ut.' : '' }}</output>
 
       <BaseButton type="submit" variant="primary" :disabled="saving">
         {{ saving ? 'Lagrer...' : 'Bytt passord' }}
@@ -56,10 +56,12 @@ import { ref } from 'vue'
 import BaseButton from '@/components/base/BaseButton.vue'
 import api from '@/lib/api'
 import { extractErrorMessage } from '@/lib/errors'
+import { useAuthStore } from '../stores/auth'
 
 const INPUT =
   'mt-1 block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500'
 
+const authStore = useAuthStore()
 const currentPassword = ref('')
 const newPassword = ref('')
 const repeatPassword = ref('')
@@ -76,10 +78,12 @@ const submit = async (): Promise<void> => {
   error.value = null
   saving.value = true
   try {
-    await api.patch('/auth/password', {
+    // Changing the password ends every session; the response carries a new token for this one.
+    const response = await api.patch<{ token: string }>('/auth/password', {
       currentPassword: currentPassword.value,
       newPassword: newPassword.value,
     })
+    authStore.setToken(response.data.token)
     changed.value = true
     currentPassword.value = ''
     newPassword.value = ''

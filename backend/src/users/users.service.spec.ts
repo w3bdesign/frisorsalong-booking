@@ -2,7 +2,8 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { FindOneOptions } from 'typeorm';
 import { UsersService } from './users.service';
-import { User } from './entities/user.entity';
+import { User, nextTokenVersion } from './entities/user.entity';
+import { Employee } from '../employees/entities/employee.entity';
 import { NotFoundException } from '@nestjs/common';
 
 type JestMock = jest.Mock;
@@ -26,6 +27,8 @@ describe('UsersService', () => {
     update: jest.fn(),
   };
 
+  const mockEmployeeRepository = { exists: jest.fn() };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -33,6 +36,10 @@ describe('UsersService', () => {
         {
           provide: getRepositoryToken(User),
           useValue: mockUserRepository,
+        },
+        {
+          provide: getRepositoryToken(Employee),
+          useValue: mockEmployeeRepository,
         },
       ],
     }).compile();
@@ -163,6 +170,33 @@ describe('UsersService', () => {
       await expect(service.update('non-existent', updateData)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('setPassword', () => {
+    it('stores the hash and raises the token version in one update', async () => {
+      mockUserRepository.update.mockResolvedValue({ affected: 1 });
+      mockUserRepository.findOne.mockResolvedValue({ ...mockUser, tokenVersion: 1 });
+
+      const result = await service.setPassword('user-1', 'newHash');
+
+      expect(result.tokenVersion).toBe(1);
+      expect(mockUserRepository.update).toHaveBeenLastCalledWith('user-1', {
+        password: 'newHash',
+        tokenVersion: nextTokenVersion,
+      });
+      expect(nextTokenVersion()).toBe('"token_version" + 1');
+    });
+  });
+
+  describe('isDeactivatedEmployee', () => {
+    it.each([true, false])('answers %s from the employee record', async (inactive) => {
+      mockEmployeeRepository.exists.mockResolvedValue(inactive);
+
+      await expect(service.isDeactivatedEmployee('user-1')).resolves.toBe(inactive);
+      expect(mockEmployeeRepository.exists).toHaveBeenLastCalledWith({
+        where: { user: { id: 'user-1' }, isActive: false },
+      });
     });
   });
 });

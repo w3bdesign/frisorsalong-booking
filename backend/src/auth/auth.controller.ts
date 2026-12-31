@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Patch, Body, HttpCode, UseGuards } from "@nestjs/common";
+import { Controller, Post, Get, Patch, Body, UseGuards } from "@nestjs/common";
 import {
   ApiTags,
   ApiOperation,
@@ -116,14 +116,17 @@ export class AuthController {
   @Patch("password")
   @UseGuards(JwtAuthGuard)
   @Throttle(AUTH_RATE_LIMIT)
-  @HttpCode(204)
   @ApiBearerAuth()
   @ApiOperation({ summary: "Change the signed-in user's own password" })
   @ApiBody({ type: ChangePasswordDto })
-  @ApiResponse({ status: 204, description: "Password changed" })
+  @ApiResponse({
+    status: 200,
+    description: "Password changed; other sessions are signed out and this token replaces the caller's",
+    schema: { properties: { token: { type: "string" } } },
+  })
   @ApiResponse({ status: 400, description: "Wrong current password or invalid new password" })
   @ApiResponse({ status: 401, description: "Not signed in" })
-  async changePassword(@GetUser() user: User, @Body() dto: ChangePasswordDto): Promise<void> {
-    await this.authService.changePassword(user.id, dto);
+  async changePassword(@GetUser() user: User, @Body() dto: ChangePasswordDto): Promise<{ token: string }> {
+    return this.authService.changePassword(user.id, dto);
   }
 }

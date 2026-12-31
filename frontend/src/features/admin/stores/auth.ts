@@ -132,12 +132,8 @@ export const useAuthStore = defineStore("auth", {
           );
         }
 
-        this.token = token;
+        this.setToken(token);
         this.user = user;
-        this.isAuthenticated = true;
-
-        // Store token in localStorage
-        localStorage.setItem("admin_token", token);
 
         return true;
       } catch (error) {
@@ -147,6 +143,13 @@ export const useAuthStore = defineStore("auth", {
       } finally {
         this.isLoading = false;
       }
+    },
+
+    /** Starts using a new session token (after sign-in or a password change). */
+    setToken(token: string) {
+      this.token = token;
+      this.isAuthenticated = true;
+      localStorage.setItem("admin_token", token);
     },
 
     logout() {

@@ -11,7 +11,7 @@ import { randomBytes } from 'node:crypto';
 function generateTemporaryPassword(): string {
   return randomBytes(6).toString('base64url');
 }
-import { User, UserRole } from '../users/entities/user.entity';
+import { User, UserRole, nextTokenVersion } from '../users/entities/user.entity';
 import { Booking } from '../bookings/entities/booking.entity';
 import { DayName, osloWeekdayAndMinutes } from '../config/time';
 
@@ -192,7 +192,8 @@ export class EmployeesService {
     const hashedPassword = await bcrypt.hash(temporaryPassword, 10);
 
     await this.userRepository.update(employee.user.id, {
-      password: hashedPassword
+      password: hashedPassword,
+      tokenVersion: nextTokenVersion,
     });
 
     return { temporaryPassword };

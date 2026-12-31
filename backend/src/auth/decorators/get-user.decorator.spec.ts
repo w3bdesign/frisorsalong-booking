@@ -17,6 +17,7 @@ describe("GetUser", () => {
     password: "hashed_password",
     role: UserRole.CUSTOMER,
     phoneNumber: null,
+    tokenVersion: 0,
     createdAt: new Date(),
     updatedAt: new Date(),
     async validatePassword(): Promise<boolean> {

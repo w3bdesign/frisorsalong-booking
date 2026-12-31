@@ -16,6 +16,7 @@ describe("AuthController", () => {
     role: UserRole.CUSTOMER,
     password: "hashed_password",
     phoneNumber: "1234567890",
+    tokenVersion: 0,
     createdAt: new Date("2025-01-01"),
     updatedAt: new Date("2025-01-01"),
     hashPassword: jest.fn(),
@@ -30,7 +31,7 @@ describe("AuthController", () => {
   const mockAuthService = {
     register: jest.fn().mockImplementation(() => Promise.resolve(mockAuthResponse)),
     login: jest.fn().mockImplementation(() => Promise.resolve(mockAuthResponse)),
-    changePassword: jest.fn().mockResolvedValue(undefined),
+    changePassword: jest.fn().mockResolvedValue({ token: "new_token" }),
   };
 
   beforeEach(async () => {
@@ -124,7 +125,7 @@ describe("AuthController", () => {
     it("changes the signed-in user's own password", async () => {
       const dto = { currentPassword: "gammeltpassord", newPassword: "nyttpassord1" };
 
-      await expect(controller.changePassword(mockUser, dto)).resolves.toBeUndefined();
+      await expect(controller.changePassword(mockUser, dto)).resolves.toEqual({ token: "new_token" });
 
       expect(mockAuthService.changePassword).toHaveBeenCalledWith("1", dto);
     });

@@ -1,4 +1,4 @@
-import { INestApplication } from "@nestjs/common";
+import { NestExpressApplication } from "@nestjs/platform-express";
 import { Test } from "@nestjs/testing";
 import { createHmac, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
@@ -64,7 +64,7 @@ interface ServiceBody {
 }
 
 describe("Frisørsalong API (e2e)", () => {
-  let app: INestApplication;
+  let app: NestExpressApplication;
   let server: Server;
   let dataSource: DataSource;
   let service: ServiceBody;
@@ -86,11 +86,13 @@ describe("Frisørsalong API (e2e)", () => {
     await migrationDataSource.destroy();
 
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = moduleRef.createNestApplication({ rawBody: true });
+    app = moduleRef.createNestApplication<NestExpressApplication>({ rawBody: true });
+    // As behind nginx: a test can sign in from its own address and rate-limit allowance.
+    app.set("trust proxy", 1);
     app.setGlobalPrefix("api");
     app.useGlobalPipes(createValidationPipe());
     await app.init();
-    server = app.getHttpServer() as Server;
+    server = app.getHttpServer();
     dataSource = app.get(DataSource);
     // Set after startup on purpose: ConfigService serves the values validated at
     // startup, and only keys missing there are read live from process.env. That
@@ -332,12 +334,107 @@ describe("Frisørsalong API (e2e)", () => {
       const short = await change({ currentPassword: ADMIN.password, newPassword: "kort" }).expect(400);
       expect((short.body as { message: string[] }).message).toContain("Det nye passordet må være minst 8 tegn langt");
 
-      await change({ currentPassword: ADMIN.password, newPassword }).expect(204);
+      const changed = await change({ currentPassword: ADMIN.password, newPassword }).expect(200);
+      const freshToken = (changed.body as { token: string }).token;
+      // Sessions from before the change are over; the response carries a new one.
+      await request(server).get("/api/auth/profile").set("Authorization", `Bearer ${token}`).expect(401);
+      await request(server).get("/api/auth/profile").set("Authorization", `Bearer ${freshToken}`).expect(200);
+      token = freshToken;
       await request(server).post("/api/auth/login").send(ADMIN).expect(401);
       await request(server).post("/api/auth/login").send({ email: ADMIN.email, password: newPassword }).expect(201);
 
       // Put it back for the tests that log in later.
-      await change({ currentPassword: newPassword, newPassword: ADMIN.password }).expect(204);
+      const restored = await change({ currentPassword: newPassword, newPassword: ADMIN.password }).expect(200);
+      token = (restored.body as { token: string }).token;
+    });
+
+    it("never sends password hashes or session data to the client", async () => {
+      const started = await startPayment({ serviceId: service.id, firstName: "Hemmelig" }).expect(201);
+      const bookingId = (started.body as PaymentBody).booking.id;
+      const get = (path: string) =>
+        request(server).get(path).set("Authorization", `Bearer ${token}`).expect(200);
+
+      const completed = await request(server)
+        .put(`/api/bookings/${bookingId}/complete`)
+        .set("Authorization", `Bearer ${token}`)
+        .expect(200);
+      const employees = await get("/api/employees");
+      const orders = await get("/api/orders");
+      const employeeId = (employees.body as { id: string }[])[0].id;
+      const bodies = [
+        completed.body,
+        employees.body,
+        orders.body,
+        (await get(`/api/employees/${employeeId}`)).body,
+        (await get(`/api/orders/${(orders.body as { id: string }[])[0].id}`)).body,
+        (await get("/api/bookings/upcoming")).body,
+        (await get(`/api/bookings/${bookingId}`)).body,
+        (await get("/api/auth/profile")).body,
+      ] as unknown[];
+
+      for (const body of bodies) {
+        const text = JSON.stringify(body);
+        expect(text).not.toMatch(/"password"|"tokenVersion"|\$2[abxy]\$/);
+      }
+      // The people themselves are still there.
+      expect((employees.body as { user: { email: string } }[])[0].user.email).toBe("employee@e2e.test");
+    });
+
+    describe("employee access", () => {
+      const auth = (value: string): [string, string] => ["Authorization", `Bearer ${value}`];
+      const login = (email: string, password: string) =>
+        request(server).post("/api/auth/login").set("X-Forwarded-For", `client-of-${email}`).send({ email, password });
+
+      const createEmployee = async (email: string) => {
+        const created = await request(server)
+          .post("/api/employees")
+          .set(...auth(token))
+          .send({ email, firstName: "Siri", lastName: "Slutter", specializations: [] })
+          .expect(201);
+        const { employee, temporaryPassword } = created.body as {
+          employee: { id: string };
+          temporaryPassword: string;
+        };
+        expect(JSON.stringify(employee)).not.toMatch(/"password"|\$2[abxy]\$/);
+        const session = await login(email, temporaryPassword).expect(201);
+        return { id: employee.id, password: temporaryPassword, token: (session.body as { token: string }).token };
+      };
+
+      it("ends when an employee is deactivated and returns when restored", async () => {
+        const email = "slutter@e2e.test";
+        const employee = await createEmployee(email);
+        await request(server).get("/api/auth/profile").set(...auth(employee.token)).expect(200);
+
+        await request(server).delete(`/api/employees/${employee.id}`).set(...auth(token)).expect(200);
+        await request(server).get("/api/auth/profile").set(...auth(employee.token)).expect(401);
+        await login(email, employee.password).expect(401);
+
+        await request(server).post(`/api/employees/${employee.id}/restore`).set(...auth(token)).expect(201);
+        await login(email, employee.password).expect(201);
+
+        // The edit form can deactivate too.
+        await request(server)
+          .patch(`/api/employees/${employee.id}`)
+          .set(...auth(token))
+          .send({ isActive: false })
+          .expect(200);
+        await login(email, employee.password).expect(401);
+      });
+
+      it("ends old sessions when an admin resets the password", async () => {
+        const email = "glemt@e2e.test";
+        const employee = await createEmployee(email);
+
+        const reset = await request(server)
+          .post(`/api/employees/${employee.id}/reset-password`)
+          .set(...auth(token))
+          .expect(201);
+
+        await request(server).get("/api/auth/profile").set(...auth(employee.token)).expect(401);
+        await login(email, employee.password).expect(401);
+        await login(email, (reset.body as { temporaryPassword: string }).temporaryPassword).expect(201);
+        await request(server).delete(`/api/employees/${employee.id}`).set(...auth(token)).expect(200);
+      });
     });
 
     it("lists upcoming bookings for staff only", async () => {
