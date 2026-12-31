@@ -16,6 +16,7 @@ const valid = {
     sunday: null,
   },
   closedDates: ["2026-12-24"],
+  privacyContact: "",
 };
 
 const errorsFor = (body: object) => validate(plainToInstance(UpdateShopSettingsDto, body));

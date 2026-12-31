@@ -42,6 +42,10 @@ export class ShopCode {
   @Column({ type: "int", name: "last_join_minutes_before_close", default: 30 })
   lastJoinMinutesBeforeClose!: number;
 
+  /** Who customers ask about their data, shown on the public privacy page; empty = ask in the salon. */
+  @Column({ type: "varchar", length: 200, name: "privacy_contact", default: "" })
+  privacyContact!: string;
+
   @CreateDateColumn({ type: "timestamptz", name: "created_at" })
   createdAt!: Date;
 

@@ -178,7 +178,6 @@ The system will follow a modular architecture separating the frontend, backend, 
 ### Authentication
 
 - **Endpoints**:
-  - `POST /auth/register`: Register a new user.
   - `POST /auth/login`: Authenticate user and provide JWT.
   - `POST /auth/refresh`: Refresh access tokens.
 - **Middleware**: Protect routes using JWT verification.

@@ -1,7 +1,7 @@
 /**
  * Request limits per client IP. The global limit is generous because the TV
- * display and the payment return page poll; sign-in, registration and payment
- * start get tighter limits on their routes.
+ * display and the payment return page poll; sign-in and payment start
+ * get tighter limits on their routes.
  */
 const MINUTE = 60_000;
 

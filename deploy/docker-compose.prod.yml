@@ -5,12 +5,21 @@
 # Only Caddy is reachable from outside (ports 80/443); it terminates HTTPS and
 # forwards to nginx, which forwards /api to the backend. Paths below are
 # relative to the repository root (the first compose file's folder).
+# Without a limit Docker keeps logs forever, and error logs can hold IP addresses.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     restart: unless-stopped
+    logging: *logging
 
   backend:
     restart: unless-stopped
+    logging: *logging
     ports: !reset []
     environment:
       PUBLIC_APP_URL: https://${DOMAIN:?Set DOMAIN in .env}
@@ -19,6 +28,7 @@ services:
 
   frontend:
     restart: unless-stopped
+    logging: *logging
     ports: !reset []
     depends_on:
       backend:
@@ -32,6 +42,7 @@ services:
   caddy:
     image: caddy:2.11-alpine
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
@@ -51,6 +62,7 @@ services:
   backup:
     image: postgres:19
     restart: unless-stopped
+    logging: *logging
     environment:
       PGHOST: db
       PGUSER: ${POSTGRES_USER:-frisor}

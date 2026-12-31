@@ -110,38 +110,6 @@ describe('UsersService', () => {
     });
   });
 
-  describe('create', () => {
-    const createUserData = {
-      email: 'new@example.com',
-      firstName: 'Jane',
-      lastName: 'Doe',
-      password: 'password123',
-    };
-
-    it('should create and return a new user', async () => {
-      mockUserRepository.create.mockReturnValue(createUserData);
-      mockUserRepository.save.mockResolvedValue({ id: 'new-user', ...createUserData });
-
-      const result = await service.create(createUserData);
-      expect(result).toEqual({ id: 'new-user', ...createUserData });
-
-      const createMock = mockUserRepository.create as JestMock;
-      const saveMock = mockUserRepository.save as JestMock;
-      
-      const createCalls = createMock.mock.calls as MockCalls;
-      const saveCalls = saveMock.mock.calls as MockCalls;
-      
-      const lastCreateCall = createCalls[createCalls.length - 1];
-      const lastSaveCall = saveCalls[saveCalls.length - 1];
-
-      const lastCreateArgs = lastCreateCall[0] as Partial<User>;
-      const lastSaveArgs = lastSaveCall[0] as Partial<User>;
-      
-      expect(lastCreateArgs).toEqual(createUserData);
-      expect(lastSaveArgs).toEqual(createUserData);
-    });
-  });
-
   describe('update', () => {
     const updateData = {
       firstName: 'Updated',

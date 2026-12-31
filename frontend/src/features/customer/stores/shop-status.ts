@@ -13,6 +13,8 @@ export interface DayHours {
 /** From `GET /api/shop/status`: whether customers can join the queue now. */
 export interface ShopStatus {
   shopName: string
+  /** Who customers ask about their personal data; may be empty. */
+  privacyContact: string
   openingHours: Record<Weekday, DayHours | null>
   isOpen: boolean
   acceptsWalkIns: boolean

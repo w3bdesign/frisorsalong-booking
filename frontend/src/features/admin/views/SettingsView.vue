@@ -26,6 +26,20 @@
             </label>
             <input id="settings-last-join" v-model.number="form.lastJoinMinutesBeforeClose" type="number" min="0" max="240" required :class="INPUT" />
           </div>
+          <div class="sm:col-span-2">
+            <label for="settings-privacy-contact" class="block text-sm font-medium text-gray-700">Kontakt for personvern</label>
+            <input
+              id="settings-privacy-contact"
+              v-model.trim="form.privacyContact"
+              type="text"
+              maxlength="200"
+              aria-describedby="settings-privacy-hint"
+              :class="INPUT"
+            />
+            <p id="settings-privacy-hint" class="mt-1 text-sm text-gray-600">
+              Vises for alle på personvernsiden. Skriv firmanavn og e-post eller telefon.
+            </p>
+          </div>
         </div>
       </section>
 

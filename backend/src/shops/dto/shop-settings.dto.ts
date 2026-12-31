@@ -92,6 +92,11 @@ export class UpdateShopSettingsDto {
   @ArrayMaxSize(366)
   @Matches(DATE, { each: true })
   closedDates!: string[];
+
+  @ApiProperty({ example: "Frisørsalong AS, post@salongen.no", description: "Shown on the public privacy page; may be empty" })
+  @IsString()
+  @MaxLength(200)
+  privacyContact!: string;
 }
 
 export class ShopSettingsDto {
@@ -100,6 +105,7 @@ export class ShopSettingsDto {
   @ApiProperty() lastJoinMinutesBeforeClose!: number;
   @ApiProperty({ type: OpeningHoursDto }) openingHours!: OpeningHours;
   @ApiProperty({ type: [String] }) closedDates!: string[];
+  @ApiProperty() privacyContact!: string;
 }
 
 class NextOpeningDto {
@@ -111,6 +117,7 @@ class NextOpeningDto {
 /** Public: whether customers can join the queue now, for the customer pages. */
 export class ShopStatusDto implements OpeningStatus {
   @ApiProperty() shopName!: string;
+  @ApiProperty() privacyContact!: string;
   @ApiProperty({ type: OpeningHoursDto }) openingHours!: OpeningHours;
   @ApiProperty() isOpen!: boolean;
   @ApiProperty() acceptsWalkIns!: boolean;

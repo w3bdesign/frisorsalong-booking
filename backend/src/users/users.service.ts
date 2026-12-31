@@ -28,12 +28,6 @@ export class UsersService {
     return user;
   }
 
-  async create(userData: Partial<User>): Promise<User> {
-    const user = this.usersRepository.create(userData);
-    const saved: User = await this.usersRepository.save(user);
-    return saved;
-  }
-
   async update(id: string, userData: Partial<User>): Promise<User> {
     await this.usersRepository.update(id, userData);
     return this.findOne(id);
