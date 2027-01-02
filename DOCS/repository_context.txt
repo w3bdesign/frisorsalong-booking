@@ -4517,6 +4517,126 @@ describe('BookingEditModal', () => {
 })
 ````
 
+## File: frontend/src/features/admin/components/__tests__/OrdersChart.spec.ts
+````typescript
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { mount } from '@vue/test-utils'
+import type { TooltipItem } from 'chart.js'
+import OrdersChart from '../OrdersChart.vue'
+import type { Order } from '@/types'
+interface ChartConfig {
+  type: string
+  data: { labels: string[]; datasets: { label: string; data: number[] }[] }
+  options: {
+    scales: { y: { ticks: { callback: (value: number | string) => string } } }
+    plugins: {
+      title: { text: string }
+      tooltip: { callbacks: { label: (item: TooltipItem<'bar'>) => string } }
+    }
+  }
+}
+const { ChartMock, destroy } = vi.hoisted(() => {
+  const destroy = vi.fn()
+  const ChartMock = vi.fn(function (this: { destroy: typeof destroy }) {
+    this.destroy = destroy
+  })
+  return { ChartMock, destroy }
+})
+vi.mock('chart.js/auto', () => ({ Chart: ChartMock }))
+const callArgs = (index: number) => ChartMock.mock.calls.at(index) as unknown as [unknown, ChartConfig]
+const lastConfig = (): ChartConfig => callArgs(-1)[1]
+const order = (id: string, employeeId: string, completedAt: string, totalAmount: string): Order =>
+  ({
+    id,
+    completedAt,
+    totalAmount,
+    notes: '',
+    booking: {
+      employee: {
+        id: employeeId,
+        user: { firstName: employeeId === 'e1' ? 'Ola' : 'Kari', lastName: 'Nordmann' },
+      },
+    },
+  }) as unknown as Order
+const localIso = (hour: number) => new Date(2024, 5, 1, hour, 15).toISOString()
+describe('OrdersChart', () => {
+  const ctx = {} as CanvasRenderingContext2D
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+      ctx,
+    )
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+  it('creates a bar chart with a generic title when there are no orders', () => {
+    mount(OrdersChart, { props: { orders: [] } })
+    expect(ChartMock).toHaveBeenCalledTimes(1)
+    expect(callArgs(0)[0]).toBe(ctx)
+    const config = lastConfig()
+    expect(config.type).toBe('bar')
+    expect(config.options.plugins.title.text).toBe('Omsetning per time')
+    expect(config.data.labels).toHaveLength(24)
+    expect(config.data.datasets[0].data.every((v) => v === 0)).toBe(true)
+  })
+  it('sums revenue per hour and names the employee when all orders are theirs', () => {
+    mount(OrdersChart, {
+      props: {
+        orders: [
+          order('o1', 'e1', localIso(10), '200.00'),
+          order('o2', 'e1', localIso(10), '150.50'),
+          order('o3', 'e1', localIso(14), '99'),
+        ],
+      },
+    })
+    const config = lastConfig()
+    expect(config.options.plugins.title.text).toBe('Omsetning per time - Ola Nordmann')
+    const data = config.data.datasets[0].data
+    expect(data[config.data.labels.indexOf('10:00')]).toBeCloseTo(350.5)
+    expect(data[config.data.labels.indexOf('14:00')]).toBe(99)
+    expect(data[config.data.labels.indexOf('09:00')]).toBe(0)
+  })
+  it('uses the generic title when orders belong to several employees', () => {
+    mount(OrdersChart, {
+      props: {
+        orders: [order('o1', 'e1', localIso(10), '200'), order('o2', 'e2', localIso(11), '100')],
+      },
+    })
+    expect(lastConfig().options.plugins.title.text).toBe('Omsetning per time')
+  })
+  it('formats axis ticks and tooltips as NOK', () => {
+    mount(OrdersChart, { props: { orders: [] } })
+    const { options } = lastConfig()
+    const tickFromNumber = options.scales.y.ticks.callback(1500)
+    const tickFromString = options.scales.y.ticks.callback('1500')
+    expect(tickFromNumber).toMatch(/1\s?500/)
+    expect(tickFromNumber).toContain('kr')
+    expect(tickFromString).toBe(tickFromNumber)
+    const label = options.plugins.tooltip.callbacks.label
+    expect(label({ raw: 250 } as TooltipItem<'bar'>)).toMatch(/250,00/)
+    expect(label({ raw: 'x' } as unknown as TooltipItem<'bar'>)).toMatch(/0,00/)
+  })
+  it('destroys and recreates the chart when the orders change', async () => {
+    const wrapper = mount(OrdersChart, { props: { orders: [] } })
+    await wrapper.setProps({ orders: [order('o1', 'e2', localIso(9), '300')] })
+    expect(destroy).toHaveBeenCalledTimes(1)
+    expect(ChartMock).toHaveBeenCalledTimes(2)
+    expect(lastConfig().options.plugins.title.text).toBe('Omsetning per time - Kari Nordmann')
+  })
+  it('does not create a chart when the canvas has no 2d context', () => {
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null)
+    mount(OrdersChart, { props: { orders: [] } })
+    expect(ChartMock).not.toHaveBeenCalled()
+  })
+  it('is a figure captioned with the chart title', () => {
+    const wrapper = mount(OrdersChart, { props: { orders: [] } })
+    expect(wrapper.find('figure figcaption').text()).toBe('Omsetning per time')
+    expect(wrapper.find('canvas').attributes('role')).toBeUndefined()
+  })
+})
+````
+
 ## File: frontend/src/features/admin/components/BookingActions.vue
 ````vue
 <template>
@@ -4567,6 +4687,126 @@ const props = withDefaults(
 )
 defineEmits<{ confirm: []; complete: []; edit: []; cancel: [] }>()
 const status = computed(() => props.booking.status.toUpperCase())
+</script>
+````
+
+## File: frontend/src/features/admin/components/OrdersChart.vue
+````vue
+<template>
+  <!-- Chart.js needs a sized, relative parent when maintainAspectRatio is off. -->
+  <figure class="relative h-64 bg-white rounded-lg sm:h-80">
+    <figcaption class="sr-only">{{ chartTitle }}</figcaption>
+    <canvas ref="chartRef"></canvas>
+  </figure>
+</template>
+<script setup lang="ts">
+import { ref, onMounted, watch, computed } from 'vue';
+import { Chart, type TooltipItem } from 'chart.js/auto';
+import type { Order } from '@/types';
+const props = defineProps({
+  orders: {
+    type: Array as () => Order[],
+    required: true
+  }
+});
+const chartRef = ref<HTMLCanvasElement | null>(null);
+let chart: Chart | null = null;
+const chartTitle = computed(() => {
+  if (props.orders.length === 0) return 'Omsetning per time';
+  // Check if all orders are from the same employee
+  const firstEmployeeId = props.orders[0].booking.employee.id;
+  const allSameEmployee = props.orders.every(order => order.booking.employee.id === firstEmployeeId);
+  if (allSameEmployee) {
+    const employeeName = `${props.orders[0].booking.employee.user.firstName} ${props.orders[0].booking.employee.user.lastName}`;
+    return `Omsetning per time - ${employeeName}`;
+  }
+  return 'Omsetning per time';
+});
+function prepareChartData() {
+  // Total revenue per hour of the day (0-23)
+  const totalsByHour = new Map<number, number>();
+  for (const order of props.orders) {
+    const hour = new Date(order.completedAt).getHours();
+    totalsByHour.set(hour, (totalsByHour.get(hour) ?? 0) + Number.parseFloat(order.totalAmount));
+  }
+  // Every hour from 00:00 to 23:00, including hours without orders
+  const hours = Array.from({ length: 24 }, (_, hour) => hour);
+  const labels = hours.map((hour) => `${hour.toString().padStart(2, '0')}:00`);
+  const data = hours.map((hour) => totalsByHour.get(hour) ?? 0);
+  return {
+    labels,
+    datasets: [{
+      label: 'Omsetning per time',
+      data: data,
+      // Brand primary-600 (#0369a1).
+      backgroundColor: 'rgba(3, 105, 161, 0.25)',
+      borderColor: 'rgb(3, 105, 161)',
+      borderWidth: 1
+    }]
+  };
+}
+function createChart(): void {
+  // The canvas ref is always bound once mounted; only the 2d context can be missing.
+  const ctx = chartRef.value?.getContext('2d');
+  if (!ctx) return;
+  // Destroy existing chart if it exists
+  if (chart) {
+    chart.destroy();
+  }
+  chart = new Chart(ctx, {
+    type: 'bar',
+    data: prepareChartData(),
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        y: {
+          beginAtZero: true,
+          ticks: {
+            callback: function(tickValue: number | string): string {
+              const value = typeof tickValue === 'string' ? Number.parseFloat(tickValue) : tickValue;
+              return new Intl.NumberFormat('nb-NO', {
+                style: 'currency',
+                currency: 'NOK',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0
+              }).format(value);
+            }
+          }
+        }
+      },
+      plugins: {
+        title: {
+          display: true,
+          text: chartTitle.value,
+          font: {
+            size: 16,
+            weight: 'bold'
+          }
+        },
+        tooltip: {
+          callbacks: {
+            label: function(tooltipItem: TooltipItem<'bar'>): string {
+              const value = typeof tooltipItem.raw === 'number' ? tooltipItem.raw : 0;
+              return new Intl.NumberFormat('nb-NO', {
+                style: 'currency',
+                currency: 'NOK',
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+              }).format(value);
+            }
+          }
+        }
+      }
+    }
+  });
+}
+watch([() => props.orders, chartTitle], () => {
+  createChart();
+}, { deep: true });
+onMounted(() => {
+  createChart();
+});
 </script>
 ````
 
@@ -15203,126 +15443,6 @@ describe('BookingDetailsModal', () => {
 })
 ````
 
-## File: frontend/src/features/admin/components/__tests__/OrdersChart.spec.ts
-````typescript
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { mount } from '@vue/test-utils'
-import type { TooltipItem } from 'chart.js'
-import OrdersChart from '../OrdersChart.vue'
-import type { Order } from '@/types'
-interface ChartConfig {
-  type: string
-  data: { labels: string[]; datasets: { label: string; data: number[] }[] }
-  options: {
-    scales: { y: { ticks: { callback: (value: number | string) => string } } }
-    plugins: {
-      title: { text: string }
-      tooltip: { callbacks: { label: (item: TooltipItem<'bar'>) => string } }
-    }
-  }
-}
-const { ChartMock, destroy } = vi.hoisted(() => {
-  const destroy = vi.fn()
-  const ChartMock = vi.fn(function (this: { destroy: typeof destroy }) {
-    this.destroy = destroy
-  })
-  return { ChartMock, destroy }
-})
-vi.mock('chart.js/auto', () => ({ Chart: ChartMock }))
-const callArgs = (index: number) => ChartMock.mock.calls.at(index) as unknown as [unknown, ChartConfig]
-const lastConfig = (): ChartConfig => callArgs(-1)[1]
-const order = (id: string, employeeId: string, completedAt: string, totalAmount: string): Order =>
-  ({
-    id,
-    completedAt,
-    totalAmount,
-    notes: '',
-    booking: {
-      employee: {
-        id: employeeId,
-        user: { firstName: employeeId === 'e1' ? 'Ola' : 'Kari', lastName: 'Nordmann' },
-      },
-    },
-  }) as unknown as Order
-const localIso = (hour: number) => new Date(2024, 5, 1, hour, 15).toISOString()
-describe('OrdersChart', () => {
-  const ctx = {} as CanvasRenderingContext2D
-  beforeEach(() => {
-    vi.clearAllMocks()
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      ctx,
-    )
-  })
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-  it('creates a bar chart with a generic title when there are no orders', () => {
-    mount(OrdersChart, { props: { orders: [] } })
-    expect(ChartMock).toHaveBeenCalledTimes(1)
-    expect(callArgs(0)[0]).toBe(ctx)
-    const config = lastConfig()
-    expect(config.type).toBe('bar')
-    expect(config.options.plugins.title.text).toBe('Omsetning per time')
-    expect(config.data.labels).toHaveLength(24)
-    expect(config.data.datasets[0].data.every((v) => v === 0)).toBe(true)
-  })
-  it('sums revenue per hour and names the employee when all orders are theirs', () => {
-    mount(OrdersChart, {
-      props: {
-        orders: [
-          order('o1', 'e1', localIso(10), '200.00'),
-          order('o2', 'e1', localIso(10), '150.50'),
-          order('o3', 'e1', localIso(14), '99'),
-        ],
-      },
-    })
-    const config = lastConfig()
-    expect(config.options.plugins.title.text).toBe('Omsetning per time - Ola Nordmann')
-    const data = config.data.datasets[0].data
-    expect(data[config.data.labels.indexOf('10:00')]).toBeCloseTo(350.5)
-    expect(data[config.data.labels.indexOf('14:00')]).toBe(99)
-    expect(data[config.data.labels.indexOf('09:00')]).toBe(0)
-  })
-  it('uses the generic title when orders belong to several employees', () => {
-    mount(OrdersChart, {
-      props: {
-        orders: [order('o1', 'e1', localIso(10), '200'), order('o2', 'e2', localIso(11), '100')],
-      },
-    })
-    expect(lastConfig().options.plugins.title.text).toBe('Omsetning per time')
-  })
-  it('formats axis ticks and tooltips as NOK', () => {
-    mount(OrdersChart, { props: { orders: [] } })
-    const { options } = lastConfig()
-    const tickFromNumber = options.scales.y.ticks.callback(1500)
-    const tickFromString = options.scales.y.ticks.callback('1500')
-    expect(tickFromNumber).toMatch(/1\s?500/)
-    expect(tickFromNumber).toContain('kr')
-    expect(tickFromString).toBe(tickFromNumber)
-    const label = options.plugins.tooltip.callbacks.label
-    expect(label({ raw: 250 } as TooltipItem<'bar'>)).toMatch(/250,00/)
-    expect(label({ raw: 'x' } as unknown as TooltipItem<'bar'>)).toMatch(/0,00/)
-  })
-  it('destroys and recreates the chart when the orders change', async () => {
-    const wrapper = mount(OrdersChart, { props: { orders: [] } })
-    await wrapper.setProps({ orders: [order('o1', 'e2', localIso(9), '300')] })
-    expect(destroy).toHaveBeenCalledTimes(1)
-    expect(ChartMock).toHaveBeenCalledTimes(2)
-    expect(lastConfig().options.plugins.title.text).toBe('Omsetning per time - Kari Nordmann')
-  })
-  it('does not create a chart when the canvas has no 2d context', () => {
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null)
-    mount(OrdersChart, { props: { orders: [] } })
-    expect(ChartMock).not.toHaveBeenCalled()
-  })
-  it('is a figure captioned with the chart title', () => {
-    const wrapper = mount(OrdersChart, { props: { orders: [] } })
-    expect(wrapper.find('figure figcaption').text()).toBe('Omsetning per time')
-    expect(wrapper.find('canvas').attributes('role')).toBeUndefined()
-  })
-})
-````
-
 ## File: frontend/src/features/admin/components/BookingDetailsModal.vue
 ````vue
 <template>
@@ -15672,126 +15792,6 @@ const handleSave = () => {
 };
 const panel = ref<HTMLElement | null>(null);
 useDialog(() => props.isOpen, panel, closeModal);
-</script>
-````
-
-## File: frontend/src/features/admin/components/OrdersChart.vue
-````vue
-<template>
-  <!-- Chart.js needs a sized, relative parent when maintainAspectRatio is off. -->
-  <figure class="relative h-64 bg-white rounded-lg sm:h-80">
-    <figcaption class="sr-only">{{ chartTitle }}</figcaption>
-    <canvas ref="chartRef"></canvas>
-  </figure>
-</template>
-<script setup lang="ts">
-import { ref, onMounted, watch, computed } from 'vue';
-import { Chart, type TooltipItem } from 'chart.js/auto';
-import type { Order } from '@/types';
-const props = defineProps({
-  orders: {
-    type: Array as () => Order[],
-    required: true
-  }
-});
-const chartRef = ref<HTMLCanvasElement | null>(null);
-let chart: Chart | null = null;
-const chartTitle = computed(() => {
-  if (props.orders.length === 0) return 'Omsetning per time';
-  // Check if all orders are from the same employee
-  const firstEmployeeId = props.orders[0].booking.employee.id;
-  const allSameEmployee = props.orders.every(order => order.booking.employee.id === firstEmployeeId);
-  if (allSameEmployee) {
-    const employeeName = `${props.orders[0].booking.employee.user.firstName} ${props.orders[0].booking.employee.user.lastName}`;
-    return `Omsetning per time - ${employeeName}`;
-  }
-  return 'Omsetning per time';
-});
-function prepareChartData() {
-  // Total revenue per hour of the day (0-23)
-  const totalsByHour = new Map<number, number>();
-  for (const order of props.orders) {
-    const hour = new Date(order.completedAt).getHours();
-    totalsByHour.set(hour, (totalsByHour.get(hour) ?? 0) + Number.parseFloat(order.totalAmount));
-  }
-  // Every hour from 00:00 to 23:00, including hours without orders
-  const hours = Array.from({ length: 24 }, (_, hour) => hour);
-  const labels = hours.map((hour) => `${hour.toString().padStart(2, '0')}:00`);
-  const data = hours.map((hour) => totalsByHour.get(hour) ?? 0);
-  return {
-    labels,
-    datasets: [{
-      label: 'Omsetning per time',
-      data: data,
-      // Brand primary-600 (#0369a1).
-      backgroundColor: 'rgba(3, 105, 161, 0.25)',
-      borderColor: 'rgb(3, 105, 161)',
-      borderWidth: 1
-    }]
-  };
-}
-function createChart(): void {
-  // The canvas ref is always bound once mounted; only the 2d context can be missing.
-  const ctx = chartRef.value?.getContext('2d');
-  if (!ctx) return;
-  // Destroy existing chart if it exists
-  if (chart) {
-    chart.destroy();
-  }
-  chart = new Chart(ctx, {
-    type: 'bar',
-    data: prepareChartData(),
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      scales: {
-        y: {
-          beginAtZero: true,
-          ticks: {
-            callback: function(tickValue: number | string): string {
-              const value = typeof tickValue === 'string' ? Number.parseFloat(tickValue) : tickValue;
-              return new Intl.NumberFormat('nb-NO', {
-                style: 'currency',
-                currency: 'NOK',
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 0
-              }).format(value);
-            }
-          }
-        }
-      },
-      plugins: {
-        title: {
-          display: true,
-          text: chartTitle.value,
-          font: {
-            size: 16,
-            weight: 'bold'
-          }
-        },
-        tooltip: {
-          callbacks: {
-            label: function(tooltipItem: TooltipItem<'bar'>): string {
-              const value = typeof tooltipItem.raw === 'number' ? tooltipItem.raw : 0;
-              return new Intl.NumberFormat('nb-NO', {
-                style: 'currency',
-                currency: 'NOK',
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2
-              }).format(value);
-            }
-          }
-        }
-      }
-    }
-  });
-}
-watch([() => props.orders, chartTitle], () => {
-  createChart();
-}, { deep: true });
-onMounted(() => {
-  createChart();
-});
 </script>
 ````
 
@@ -17439,6 +17439,299 @@ const finish = (): void => {
   recoveryCodes.value = []
   void router.push({ name: 'admin-dashboard' })
 }
+</script>
+````
+
+## File: frontend/src/features/admin/views/OrdersView.vue
+````vue
+<template>
+  <div class="py-6">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
+        <h1 class="text-2xl font-bold text-gray-900">Fullførte bestillinger</h1>
+        <BaseButton
+          @click="refreshData"
+          variant="primary"
+          :loading="loading"
+        >
+          Oppdater
+        </BaseButton>
+      </div>
+      <!-- Error Display -->
+      <div v-if="error" class="mb-4 bg-red-50 border border-red-400 text-red-700 px-4 py-3 rounded-sm relative" role="alert">
+        <span class="block sm:inline">{{ error }}</span>
+      </div>
+      <!-- Filters -->
+      <div class="mb-6 bg-white p-4 rounded-lg shadow-sm space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label for="orders-date" class="block text-sm font-medium text-gray-700 mb-2"
+              >Velg dato</label
+            >
+            <div class="flex gap-2">
+              <input
+                id="orders-date"
+                type="date"
+                v-model="selectedDate"
+                class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500 min-w-0"
+              />
+              <BaseButton
+                @click="clearDate"
+                variant="secondary"
+                class="whitespace-nowrap"
+              >
+                Fjern dato
+              </BaseButton>
+            </div>
+          </div>
+          <div>
+            <label for="orders-employee" class="block text-sm font-medium text-gray-700 mb-2"
+              >Velg ansatt</label
+            >
+            <select
+              id="orders-employee"
+              v-model="selectedEmployeeId"
+              class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+            >
+              <option value="">Alle ansatte</option>
+              <option v-for="employee in activeEmployees" :key="employee.id" :value="employee.id">
+                {{ employee.user.firstName }} {{ employee.user.lastName }}
+              </option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <BaseButton
+            @click="showAllOrders"
+            variant="secondary"
+          >
+            Vis alle ordre
+          </BaseButton>
+        </div>
+      </div>
+      <!-- Chart -->
+      <div class="mb-6 bg-white p-4 rounded-lg shadow-sm">
+        <OrdersChart :orders="filteredOrders" />
+      </div>
+      <!-- Loading and Error States -->
+      <output v-if="loading" class="block text-center py-4 text-gray-700">
+        Laster data...
+      </output>
+      <div v-else-if="error" class="text-red-700 py-4">
+        {{ error }}
+      </div>
+      <div v-else-if="filteredOrders.length === 0" class="text-center py-4 text-gray-700">
+        Ingen fullførte bestillinger funnet for valgte filtre.
+      </div>
+      <!-- Orders: cards on phones and iPad portrait, a table from lg up. The table
+           fits without horizontal scrolling, so it needs no focusable scroll region. -->
+      <section v-else aria-label="Fullførte bestillinger">
+        <ul class="space-y-3 lg:hidden" data-test="order-cards">
+          <li
+            v-for="order in filteredOrders"
+            :key="order.id"
+            class="rounded-lg bg-white p-4 shadow-sm ring-1 ring-black/5"
+          >
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="font-semibold text-gray-900">
+                  {{ order.booking.customer.firstName }} {{ order.booking.customer.lastName }}
+                </p>
+                <p class="text-sm text-gray-600">
+                  {{ order.booking.service.name }} · {{ order.booking.service.duration }} minutter
+                </p>
+                <p class="text-sm text-gray-600">
+                  {{ order.booking.employee.user.firstName }} {{ order.booking.employee.user.lastName }}
+                </p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="font-semibold text-gray-900">{{ formatPrice(order.totalAmount) }}</p>
+                <p class="text-sm text-gray-600">{{ formatTime(order.completedAt) }}</p>
+              </div>
+            </div>
+            <p v-if="order.notes" class="mt-2 text-sm text-gray-700">{{ order.notes }}</p>
+          </li>
+          <li
+            class="flex justify-between rounded-lg bg-gray-50 p-4 text-sm font-medium text-gray-900 ring-1 ring-black/5"
+          >
+            <span>Total</span>
+            <span>{{ formatPrice(totalAmount) }}</span>
+          </li>
+        </ul>
+        <div class="hidden lg:block rounded-lg bg-white shadow-sm">
+          <table class="w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Kunde</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Ansatt</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Tjeneste</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Varighet</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Pris</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Fullført</th>
+              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Notater</th>
+              </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+              <tr v-for="order in filteredOrders" :key="order.id">
+                <td class="px-4 py-4 text-sm text-gray-900">
+                  {{ order.booking.customer.firstName }}
+                  {{ order.booking.customer.lastName }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900">
+                  {{ order.booking.employee.user.firstName }}
+                  {{ order.booking.employee.user.lastName }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900">
+                  {{ order.booking.service.name }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
+                  {{ order.booking.service.duration }} minutter
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
+                  {{ formatPrice(order.totalAmount) }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
+                  {{ formatTime(order.completedAt) }}
+                </td>
+                <td class="px-4 py-4 text-sm text-gray-900">
+                  {{ order.notes || "-" }}
+                </td>
+              </tr>
+              <!-- Total Row -->
+              <tr class="bg-gray-50">
+                <td colspan="4" class="px-4 py-4 text-sm text-gray-900 font-medium">Total</td>
+                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap font-medium">
+                  {{ formatPrice(totalAmount) }}
+                </td>
+                <td colspan="2"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { ref, computed, onMounted, onUnmounted, watch } from "vue";
+import { useOrdersStore } from "../stores/orders";
+import { useEmployeesStore } from "../stores/employees";
+import { storeToRefs } from "pinia";
+import OrdersChart from "../components/OrdersChart.vue";
+import BaseButton from "@/components/base/BaseButton.vue";
+const ordersStore = useOrdersStore();
+const employeesStore = useEmployeesStore();
+const { orders, loading, error } = storeToRefs(ordersStore);
+const { employees } = storeToRefs(employeesStore);
+// Set up periodic refresh
+let refreshInterval: number | null = null;
+// Date handling - initialize with today's date in local timezone
+const today = new Date();
+const selectedDate = ref(today.toISOString().split("T")[0]);
+const selectedEmployeeId = ref("");
+const activeEmployees = computed(() => {
+  return employees.value.filter(emp => emp.isActive);
+});
+const filteredOrders = computed(() => {
+  let filtered = orders.value;
+  // Filter by date
+  if (selectedDate.value) {
+    const selectedDateObj = new Date(selectedDate.value);
+    const startOfDay = new Date(
+      selectedDateObj.getFullYear(),
+      selectedDateObj.getMonth(),
+      selectedDateObj.getDate()
+    );
+    const endOfDay = new Date(
+      selectedDateObj.getFullYear(),
+      selectedDateObj.getMonth(),
+      selectedDateObj.getDate(),
+      23,
+      59,
+      59,
+      999
+    );
+    filtered = filtered.filter((order) => {
+      const orderDate = new Date(order.completedAt);
+      return orderDate >= startOfDay && orderDate <= endOfDay;
+    });
+  }
+  // Filter by employee
+  if (selectedEmployeeId.value) {
+    filtered = filtered.filter((order) => 
+      order.booking.employee.id === selectedEmployeeId.value
+    );
+  }
+  return filtered;
+});
+const totalAmount = computed(() => {
+  return filteredOrders.value.reduce((sum, order) => {
+    return sum + Number.parseFloat(order.totalAmount);
+  }, 0);
+});
+function formatTime(dateString: string): string {
+  if (!dateString) return "";
+  try {
+    const date = new Date(dateString);
+    return new Intl.DateTimeFormat("nb-NO", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Oslo",
+    }).format(date);
+  } catch (error) {
+    console.error("Error formatting time:", error);
+    return "Tid ikke tilgjengelig";
+  }
+}
+function formatPrice(price: string | number): string {
+  try {
+    const amount = typeof price === "string" ? Number.parseFloat(price) : price;
+    return new Intl.NumberFormat("nb-NO", {
+      style: "currency",
+      currency: "NOK",
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(amount);
+  } catch (error) {
+    console.error("Error formatting price:", error);
+    return "NOK -";
+  }
+}
+function refreshData() {
+  void ordersStore.fetchOrders(true);
+  void employeesStore.fetchEmployees();
+}
+function showAllOrders() {
+  selectedDate.value = "";
+  selectedEmployeeId.value = "";
+}
+function clearDate() {
+  selectedDate.value = "";
+}
+// Watch for filter changes to log filtering info
+watch([selectedDate, selectedEmployeeId, orders], () => {
+  console.log("Filtering debug:");
+  console.log("Selected date:", selectedDate.value);
+  console.log("Selected employee:", selectedEmployeeId.value);
+  console.log("Total orders:", orders.value.length);
+  console.log("Filtered orders:", filteredOrders.value.length);
+});
+onMounted(async () => {
+  await Promise.all([
+    ordersStore.fetchOrders(),
+    employeesStore.fetchEmployees()
+  ]);
+  // Set up periodic refresh every 5 minutes
+  refreshInterval = window.setInterval(() => {
+    void ordersStore.fetchOrders();
+    void employeesStore.fetchEmployees();
+  }, 300000); // 5 minutes in milliseconds
+});
+onUnmounted(() => {
+  if (refreshInterval !== null) {
+    clearInterval(refreshInterval);
+  }
+});
 </script>
 ````
 
@@ -23444,299 +23737,6 @@ describe('SettingsView', () => {
     expect(wrapper.find('output').text()).toBe('')
   })
 })
-````
-
-## File: frontend/src/features/admin/views/OrdersView.vue
-````vue
-<template>
-  <div class="py-6">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
-        <h1 class="text-2xl font-bold text-gray-900">Fullførte bestillinger</h1>
-        <BaseButton
-          @click="refreshData"
-          variant="primary"
-          :loading="loading"
-        >
-          Oppdater
-        </BaseButton>
-      </div>
-      <!-- Error Display -->
-      <div v-if="error" class="mb-4 bg-red-50 border border-red-400 text-red-700 px-4 py-3 rounded-sm relative" role="alert">
-        <span class="block sm:inline">{{ error }}</span>
-      </div>
-      <!-- Filters -->
-      <div class="mb-6 bg-white p-4 rounded-lg shadow-sm space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label for="orders-date" class="block text-sm font-medium text-gray-700 mb-2"
-              >Velg dato</label
-            >
-            <div class="flex gap-2">
-              <input
-                id="orders-date"
-                type="date"
-                v-model="selectedDate"
-                class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500 min-w-0"
-              />
-              <BaseButton
-                @click="clearDate"
-                variant="secondary"
-                class="whitespace-nowrap"
-              >
-                Fjern dato
-              </BaseButton>
-            </div>
-          </div>
-          <div>
-            <label for="orders-employee" class="block text-sm font-medium text-gray-700 mb-2"
-              >Velg ansatt</label
-            >
-            <select
-              id="orders-employee"
-              v-model="selectedEmployeeId"
-              class="block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-xs focus:border-primary-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500"
-            >
-              <option value="">Alle ansatte</option>
-              <option v-for="employee in activeEmployees" :key="employee.id" :value="employee.id">
-                {{ employee.user.firstName }} {{ employee.user.lastName }}
-              </option>
-            </select>
-          </div>
-        </div>
-        <div class="flex justify-end">
-          <BaseButton
-            @click="showAllOrders"
-            variant="secondary"
-          >
-            Vis alle ordre
-          </BaseButton>
-        </div>
-      </div>
-      <!-- Chart -->
-      <div class="mb-6 bg-white p-4 rounded-lg shadow-sm">
-        <OrdersChart :orders="filteredOrders" />
-      </div>
-      <!-- Loading and Error States -->
-      <output v-if="loading" class="block text-center py-4 text-gray-700">
-        Laster data...
-      </output>
-      <div v-else-if="error" class="text-red-700 py-4">
-        {{ error }}
-      </div>
-      <div v-else-if="filteredOrders.length === 0" class="text-center py-4 text-gray-700">
-        Ingen fullførte bestillinger funnet for valgte filtre.
-      </div>
-      <!-- Orders: cards on phones and iPad portrait, a table from lg up. The table
-           fits without horizontal scrolling, so it needs no focusable scroll region. -->
-      <section v-else aria-label="Fullførte bestillinger">
-        <ul class="space-y-3 lg:hidden" data-test="order-cards">
-          <li
-            v-for="order in filteredOrders"
-            :key="order.id"
-            class="rounded-lg bg-white p-4 shadow-sm ring-1 ring-black/5"
-          >
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
-                <p class="font-semibold text-gray-900">
-                  {{ order.booking.customer.firstName }} {{ order.booking.customer.lastName }}
-                </p>
-                <p class="text-sm text-gray-600">
-                  {{ order.booking.service.name }} · {{ order.booking.service.duration }} minutter
-                </p>
-                <p class="text-sm text-gray-600">
-                  {{ order.booking.employee.user.firstName }} {{ order.booking.employee.user.lastName }}
-                </p>
-              </div>
-              <div class="shrink-0 text-right">
-                <p class="font-semibold text-gray-900">{{ formatPrice(order.totalAmount) }}</p>
-                <p class="text-sm text-gray-600">{{ formatTime(order.completedAt) }}</p>
-              </div>
-            </div>
-            <p v-if="order.notes" class="mt-2 text-sm text-gray-700">{{ order.notes }}</p>
-          </li>
-          <li
-            class="flex justify-between rounded-lg bg-gray-50 p-4 text-sm font-medium text-gray-900 ring-1 ring-black/5"
-          >
-            <span>Total</span>
-            <span>{{ formatPrice(totalAmount) }}</span>
-          </li>
-        </ul>
-        <div class="hidden lg:block rounded-lg bg-white shadow-sm">
-          <table class="w-full divide-y divide-gray-200">
-            <thead class="bg-gray-50">
-              <tr>
-              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Kunde</th>
-              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Ansatt</th>
-              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Tjeneste</th>
-              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Varighet</th>
-              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Pris</th>
-              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Fullført</th>
-              <th scope="col" class="px-4 py-3 text-left text-xs font-medium text-gray-600 uppercase tracking-wider">Notater</th>
-              </tr>
-            </thead>
-            <tbody class="bg-white divide-y divide-gray-200">
-              <tr v-for="order in filteredOrders" :key="order.id">
-                <td class="px-4 py-4 text-sm text-gray-900">
-                  {{ order.booking.customer.firstName }}
-                  {{ order.booking.customer.lastName }}
-                </td>
-                <td class="px-4 py-4 text-sm text-gray-900">
-                  {{ order.booking.employee.user.firstName }}
-                  {{ order.booking.employee.user.lastName }}
-                </td>
-                <td class="px-4 py-4 text-sm text-gray-900">
-                  {{ order.booking.service.name }}
-                </td>
-                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
-                  {{ order.booking.service.duration }} minutter
-                </td>
-                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
-                  {{ formatPrice(order.totalAmount) }}
-                </td>
-                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap">
-                  {{ formatTime(order.completedAt) }}
-                </td>
-                <td class="px-4 py-4 text-sm text-gray-900">
-                  {{ order.notes || "-" }}
-                </td>
-              </tr>
-              <!-- Total Row -->
-              <tr class="bg-gray-50">
-                <td colspan="4" class="px-4 py-4 text-sm text-gray-900 font-medium">Total</td>
-                <td class="px-4 py-4 text-sm text-gray-900 whitespace-nowrap font-medium">
-                  {{ formatPrice(totalAmount) }}
-                </td>
-                <td colspan="2"></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
-  </div>
-</template>
-<script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from "vue";
-import { useOrdersStore } from "../stores/orders";
-import { useEmployeesStore } from "../stores/employees";
-import { storeToRefs } from "pinia";
-import OrdersChart from "../components/OrdersChart.vue";
-import BaseButton from "@/components/base/BaseButton.vue";
-const ordersStore = useOrdersStore();
-const employeesStore = useEmployeesStore();
-const { orders, loading, error } = storeToRefs(ordersStore);
-const { employees } = storeToRefs(employeesStore);
-// Set up periodic refresh
-let refreshInterval: number | null = null;
-// Date handling - initialize with today's date in local timezone
-const today = new Date();
-const selectedDate = ref(today.toISOString().split("T")[0]);
-const selectedEmployeeId = ref("");
-const activeEmployees = computed(() => {
-  return employees.value.filter(emp => emp.isActive);
-});
-const filteredOrders = computed(() => {
-  let filtered = orders.value;
-  // Filter by date
-  if (selectedDate.value) {
-    const selectedDateObj = new Date(selectedDate.value);
-    const startOfDay = new Date(
-      selectedDateObj.getFullYear(),
-      selectedDateObj.getMonth(),
-      selectedDateObj.getDate()
-    );
-    const endOfDay = new Date(
-      selectedDateObj.getFullYear(),
-      selectedDateObj.getMonth(),
-      selectedDateObj.getDate(),
-      23,
-      59,
-      59,
-      999
-    );
-    filtered = filtered.filter((order) => {
-      const orderDate = new Date(order.completedAt);
-      return orderDate >= startOfDay && orderDate <= endOfDay;
-    });
-  }
-  // Filter by employee
-  if (selectedEmployeeId.value) {
-    filtered = filtered.filter((order) => 
-      order.booking.employee.id === selectedEmployeeId.value
-    );
-  }
-  return filtered;
-});
-const totalAmount = computed(() => {
-  return filteredOrders.value.reduce((sum, order) => {
-    return sum + Number.parseFloat(order.totalAmount);
-  }, 0);
-});
-function formatTime(dateString: string): string {
-  if (!dateString) return "";
-  try {
-    const date = new Date(dateString);
-    return new Intl.DateTimeFormat("nb-NO", {
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZone: "Europe/Oslo",
-    }).format(date);
-  } catch (error) {
-    console.error("Error formatting time:", error);
-    return "Tid ikke tilgjengelig";
-  }
-}
-function formatPrice(price: string | number): string {
-  try {
-    const amount = typeof price === "string" ? Number.parseFloat(price) : price;
-    return new Intl.NumberFormat("nb-NO", {
-      style: "currency",
-      currency: "NOK",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  } catch (error) {
-    console.error("Error formatting price:", error);
-    return "NOK -";
-  }
-}
-function refreshData() {
-  void ordersStore.fetchOrders(true);
-  void employeesStore.fetchEmployees();
-}
-function showAllOrders() {
-  selectedDate.value = "";
-  selectedEmployeeId.value = "";
-}
-function clearDate() {
-  selectedDate.value = "";
-}
-// Watch for filter changes to log filtering info
-watch([selectedDate, selectedEmployeeId, orders], () => {
-  console.log("Filtering debug:");
-  console.log("Selected date:", selectedDate.value);
-  console.log("Selected employee:", selectedEmployeeId.value);
-  console.log("Total orders:", orders.value.length);
-  console.log("Filtered orders:", filteredOrders.value.length);
-});
-onMounted(async () => {
-  await Promise.all([
-    ordersStore.fetchOrders(),
-    employeesStore.fetchEmployees()
-  ]);
-  // Set up periodic refresh every 5 minutes
-  refreshInterval = window.setInterval(() => {
-    void ordersStore.fetchOrders();
-    void employeesStore.fetchEmployees();
-  }, 300000); // 5 minutes in milliseconds
-});
-onUnmounted(() => {
-  if (refreshInterval !== null) {
-    clearInterval(refreshInterval);
-  }
-});
-</script>
 ````
 
 ## File: frontend/src/features/admin/views/SettingsView.vue
@@ -30002,67 +30002,6 @@ function toSettings(shop: ShopCode): ShopSettingsDto {
 }
 ````
 
-## File: frontend/package.json
-````json
-{
-  "name": "frisorsalong-frontend",
-  "version": "0.0.1",
-  "private": true,
-  "type": "module",
-  "packageManager": "pnpm@12.31.0",
-  "engines": {
-    "node": ">=20",
-    "pnpm": ">=11"
-  },
-  "scripts": {
-    "dev": "vite",
-    "build": "run-p type-check \"build-only {@}\" --",
-    "preview": "vite preview",
-    "test:unit": "vitest",
-    "build-only": "vite build",
-    "type-check": "vue-tsc --build --force",
-    "lint": "eslint . --fix",
-    "format": "prettier --write src/",
-    "test:coverage": "vitest run --coverage",
-    "lint:check": "eslint . --max-warnings 0"
-  },
-  "dependencies": {
-    "axios": "^1.23.0",
-    "chart.js": "^4.6.3",
-    "pinia": "^4.1.1",
-    "qrcode": "^1.5.4",
-    "vue": "^3.5.48",
-    "vue-router": "^5.7.6"
-  },
-  "devDependencies": {
-    "@pinia/testing": "^2.0.3",
-    "@tailwindcss/postcss": "^4.3.5",
-    "@types/jsdom": "^30.0.0",
-    "@types/node": "^26.6.12",
-    "@types/qrcode": "^1.5.6",
-    "@vitejs/plugin-vue": "^6.1.2",
-    "@vitest/coverage-v8": "5.1.2",
-    "@vitest/eslint-plugin": "1.6.28",
-    "@vue/eslint-config-prettier": "^10.2.0",
-    "@vue/eslint-config-typescript": "^14.9.0",
-    "@vue/test-utils": "^2.6.0",
-    "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.17.0",
-    "eslint-plugin-sonarjs": "^4.2.3",
-    "eslint-plugin-vue": "^10.14.0",
-    "jsdom": "^31.3.0",
-    "npm-run-all2": "^9.1.0",
-    "postcss": "^8.5.35",
-    "prettier": "^3.10.3",
-    "tailwindcss": "^4.3.5",
-    "typescript": "~6.0.3",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.4"
-  }
-}
-````
-
 ## File: backend/src/bookings/bookings.service.ts
 ````typescript
 import {
@@ -30478,6 +30417,67 @@ export default new DataSource({
   logging: process.env.NODE_ENV === "development",
   ssl: databaseSsl(process.env.DATABASE_SSL),
 });
+````
+
+## File: frontend/package.json
+````json
+{
+  "name": "frisorsalong-frontend",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=11"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "run-p type-check \"build-only {@}\" --",
+    "preview": "vite preview",
+    "test:unit": "vitest",
+    "build-only": "vite build",
+    "type-check": "vue-tsc --build --force",
+    "lint": "eslint . --fix",
+    "format": "prettier --write src/",
+    "test:coverage": "vitest run --coverage",
+    "lint:check": "eslint . --max-warnings 0"
+  },
+  "dependencies": {
+    "axios": "^1.23.0",
+    "chart.js": "^4.6.4",
+    "pinia": "^4.1.1",
+    "qrcode": "^1.5.4",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
+  },
+  "devDependencies": {
+    "@pinia/testing": "^2.0.3",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@vitejs/plugin-vue": "^6.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vitest/eslint-plugin": "1.6.28",
+    "@vue/eslint-config-prettier": "^10.2.0",
+    "@vue/eslint-config-typescript": "^14.9.0",
+    "@vue/test-utils": "^2.6.0",
+    "@vue/tsconfig": "^0.9.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-sonarjs": "^4.2.3",
+    "eslint-plugin-vue": "^10.14.0",
+    "jsdom": "^31.3.0",
+    "npm-run-all2": "^9.1.0",
+    "postcss": "^8.5.35",
+    "prettier": "^3.10.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.4"
+  }
+}
 ````
 
 ## File: backend/src/bookings/bookings.service.spec.ts
