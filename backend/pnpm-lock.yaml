@@ -254,7 +254,7 @@ importers:
         version: 10.6.0
       '@nestjs/cli':
         specifier: ^12.1.0
-        version: 12.1.0(@types/node@26.6.12)(prettier@3.10.3)(ts-loader@10.0.0(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3)))(webpack@5.114.1(uglify-js@3.19.3))
+        version: 12.1.0(@types/node@26.6.12)(prettier@3.10.3)(ts-loader@10.0.2(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3)))(webpack@5.114.1(uglify-js@3.19.3))
       '@nestjs/schematics':
         specifier: ^12.1.0
         version: 12.1.0(chokidar@5.0.0)(prettier@3.10.3)
@@ -304,8 +304,8 @@ importers:
         specifier: ^29.4.15
         version: 29.4.15(@babel/core@7.29.21(supports-color@8.1.1))(@jest/transform@30.5.2(supports-color@8.1.1))(@jest/types@30.5.1)(babel-jest@30.5.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1))(jest-util@30.5.1)(jest@30.5.2(@types/node@26.6.12)(supports-color@8.1.1)(ts-node@10.9.2(@types/node@26.6.12)(typescript@6.0.3)))(typescript@6.0.3)
       ts-loader:
-        specifier: ^10.0.0
-        version: 10.0.0(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3))
+        specifier: ^10.0.1
+        version: 10.0.2(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3))
       ts-node:
         specifier: ^10.9.2
         version: 10.9.2(@types/node@26.6.12)(typescript@6.0.3)
@@ -3365,8 +3365,8 @@ packages:
       jest-util:
         optional: true
 
-  ts-loader@10.0.0:
-    resolution: {integrity: sha512-yXNA40inaJeU0SIq6/DtbLjNCCAPuPUXXMib0+BoUTKA/i7Nmv+TqNC2ZeJBqxa5Caz/QVhulbt2aHN4BF9hJQ==}
+  ts-loader@10.0.2:
+    resolution: {integrity: sha512-NvmmvleA80rcPS7a+T3a+Yn7yEPk3/V+9J35D/+kVMH9Hf67Ag4AwhlurZ0bMFZPisS1LmWkjMVJmHjop5rWyg==}
     engines: {node: '>=22.12.0'}
     peerDependencies:
       loader-utils: '*'
@@ -4326,7 +4326,7 @@ snapshots:
 
   '@microsoft/tsdoc@0.17.1': {}
 
-  '@nestjs/cli@12.1.0(@types/node@26.6.12)(prettier@3.10.3)(ts-loader@10.0.0(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3)))(webpack@5.114.1(uglify-js@3.19.3))':
+  '@nestjs/cli@12.1.0(@types/node@26.6.12)(prettier@3.10.3)(ts-loader@10.0.2(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3)))(webpack@5.114.1(uglify-js@3.19.3))':
     dependencies:
       '@angular-devkit/core': 22.2.7(chokidar@5.0.0)
       '@angular-devkit/schematics': 22.2.7(chokidar@5.0.0)
@@ -4344,7 +4344,7 @@ snapshots:
       tsconfig-paths: 4.2.0
       typescript: 6.0.3
     optionalDependencies:
-      ts-loader: 10.0.0(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3))
+      ts-loader: 10.0.2(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3))
       webpack: 5.114.1(uglify-js@3.19.3)
     transitivePeerDependencies:
       - '@types/node'
@@ -6873,7 +6873,7 @@ snapshots:
       babel-jest: 30.5.2(@babel/core@7.29.21(supports-color@8.1.1))(supports-color@8.1.1)
       jest-util: 30.5.1
 
-  ts-loader@10.0.0(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3)):
+  ts-loader@10.0.2(typescript@6.0.3)(webpack@5.114.1(uglify-js@3.19.3)):
     dependencies:
       picocolors: 1.1.1
       picomatch: 4.0.7
